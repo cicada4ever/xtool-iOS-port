@@ -42,10 +42,15 @@ class PreparationTests(unittest.TestCase):
     def test_relocates_paths_and_removes_host_outputs(self):
         source = self.project / 'Hello.swift'
         source.write_text('func hello() {}')
+        # Simulate macOS returning the generated Modules path through a
+        # /private/var-style symlink while Inputs.build uses the canonical path.
+        alias = self.root / 'temporary-alias'
+        alias.symlink_to(self.root, target_is_directory=True)
+        aliased_modules = alias / 'project' / '.build' / 'arm64-apple-ios' / 'debug' / 'Modules'
         flags = prepare.frontend_flags([
             '-frontend', '-c', str(source), '-target', 'arm64-apple-ios16.0',
             '-sdk', str(self.sdk), '-o', '/tmp/old.o', '-module-cache-path', '/old/cache',
-            '-I', str(self.build / 'Modules'), '-I', str(self.resources / 'iphoneos'),
+            '-I', str(aliased_modules), '-I', str(self.resources / 'iphoneos'),
             '-Xcc', '-isysroot', '-Xcc', str(self.sdk), '-swift-version', '6',
             '-entry-point-function-name', 'App_main', '-D', 'FEATURE',
         ], [source], self.inputs)
