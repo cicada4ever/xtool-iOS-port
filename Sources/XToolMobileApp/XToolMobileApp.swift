@@ -18,7 +18,8 @@ private struct MobileIDEView: View {
     private let capabilities = MobilePlatformCapabilities.current()
 
     private var isCompactLayout: Bool {
-        horizontalSizeClass == .compact || verticalSizeClass == .compact
+        horizontalSizeClass == .compact ||
+            (verticalSizeClass == .compact && UIDevice.current.userInterfaceIdiom == .phone)
     }
 
     @State private var project: MobileProject?
@@ -604,33 +605,40 @@ private struct MobileIDEView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 0) {
                         ForEach(documents) { document in
-                            Button {
-                                activeDocumentID = document.id
-                            } label: {
-                                HStack(spacing: 7) {
-                                    Image(systemName: document.language == .swift ? "swift" : "chevron.left.forwardslash.chevron.right")
-                                        .font(.caption)
-                                    Text(document.title)
-                                        .font(.system(size: 12, weight: activeDocumentID == document.id ? .medium : .regular))
-                                    if document.isDirty {
-                                        Circle()
-                                            .frame(width: 6, height: 6)
+                            HStack(spacing: 0) {
+                                Button {
+                                    activeDocumentID = document.id
+                                } label: {
+                                    HStack(spacing: 7) {
+                                        Image(systemName: document.language == .swift ? "swift" : "chevron.left.forwardslash.chevron.right")
+                                            .font(.caption)
+                                        Text(document.title)
+                                            .font(.system(size: 12, weight: activeDocumentID == document.id ? .medium : .regular))
+                                            .lineLimit(1)
+                                        if document.isDirty {
+                                            Circle()
+                                                .frame(width: 6, height: 6)
+                                        }
                                     }
-                                    Button {
-                                        closeDocument(document.id)
-                                    } label: {
-                                        Image(systemName: "xmark")
-                                            .font(.system(size: isCompactLayout ? 11 : 8, weight: .bold))
-                                            .frame(width: isCompactLayout ? 44 : 16, height: isCompactLayout ? 44 : 16)
-                                    }
-                                    .buttonStyle(.plain)
+                                    .padding(.leading, 10)
+                                    .frame(height: isCompactLayout ? 44 : 35)
+                                    .contentShape(Rectangle())
                                 }
-                                .padding(.horizontal, 10)
-                                .frame(height: isCompactLayout ? 44 : 35)
-                                .background(activeDocumentID == document.id ? Color(uiColor: .secondarySystemBackground) : Color.clear)
-                                .contentShape(Rectangle())
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    closeDocument(document.id)
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: isCompactLayout ? 11 : 8, weight: .bold))
+                                        .frame(width: isCompactLayout ? 44 : 28, height: isCompactLayout ? 44 : 35)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Close \(document.title)")
                             }
-                            .buttonStyle(.plain)
+                            .padding(.trailing, isCompactLayout ? 0 : 6)
+                            .background(activeDocumentID == document.id ? Color(uiColor: .secondarySystemBackground) : Color.clear)
                             Divider()
                                 .frame(height: isCompactLayout ? 44 : 35)
                         }
