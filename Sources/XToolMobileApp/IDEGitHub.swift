@@ -903,8 +903,8 @@ struct IDEGitHubView: View {
             await client.loadRepositories()
             refreshWorkingChanges()
         }
-        .onChange(of: client.status) { _ in
-            refreshWorkingChanges()
+        .onChange(of: client.busy) { isBusy in
+            if !isBusy { refreshWorkingChanges() }
         }
         .sheet(isPresented: $showingDiff) {
             NavigationStack {
