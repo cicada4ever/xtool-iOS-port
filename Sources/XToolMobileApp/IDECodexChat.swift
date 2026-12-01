@@ -276,8 +276,11 @@ struct IDEChatReply: Codable { let message: String; let edits: [MobileWorkspaceT
             Current file snapshot: \(context)
             User request: \(prompt)
             """
+            guard let threadID else {
+                throw MobileProjectBuildError.invalid("Codex session did not return a thread identifier.")
+            }
             let editSchema: [String: Any] = ["type": "object", "properties": ["path": ["type": "string"], "content": ["type": ["string", "null"]]], "required": ["path", "content"], "additionalProperties": false]
-            var params: [String: Any] = ["threadId": threadID!, "input": [["type": "text", "text": input]],
+            var params: [String: Any] = ["threadId": threadID, "input": [["type": "text", "text": input]],
                 "approvalPolicy": "never", "sandboxPolicy": ["type": "readOnly", "networkAccess": false],
                 "outputSchema": ["type": "object", "properties": ["message": ["type": "string"], "edits": ["type": "array", "items": editSchema]], "required": ["message", "edits"], "additionalProperties": false]]
             if !model.isEmpty { params["model"] = model }
@@ -343,7 +346,9 @@ struct IDEAssistantView: View {
                 DisclosureGroup("Host setup instructions") {
                     Text("Run the host script from your XTool checkout, then expose its loopback server through a trusted TLS WebSocket proxy.")
                     Text("bash scripts/run-mobile-codex-server.sh").font(.caption.monospaced()).textSelection(.enabled)
-                    Link("Open complete setup guide", destination: URL(string: "https://github.com/hazerbvisor/xtool-ipadOS-port/blob/ios-port-bootstrap/docs/mobile-ide-features.md")!)
+                    if let guideURL = URL(string: "https://github.com/cicada4ever/xtool-iOS-port/blob/main/docs/mobile-ide-features.md") {
+                        Link("Open complete setup guide", destination: guideURL)
+                    }
                     Text("Paste the proxy's wss:// address below and the contents of the connection-token file printed by the script. localhost on the device running XTool refers to that device, not your computer.").font(.caption)
                 }
                 TextField("Server address · wss://your-host", text: $endpoint)
@@ -453,7 +458,7 @@ struct IDEAssistantView: View {
             ForEach(chat.proposed) { edit in
                 DisclosureGroup(edit.path + (edit.content == nil ? " · Delete" : " · Edit")) {
                     Text("Before").font(.caption.bold())
-                    Text(chat.expected[edit.path] ?? "(new file)").font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
+                    Text(chat.expected[edit.path] ?? "(new file)").font(.footnote.monospaced()).textSelection(.enabled)
                     Text("After").font(.caption.bold())
                     Text(edit.content ?? "(deleted)").font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
                 }.padding(12).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
