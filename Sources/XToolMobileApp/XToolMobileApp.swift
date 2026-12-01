@@ -13,10 +13,13 @@ struct XToolMobileApp: App {
 
 private struct MobileIDEView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     private let capabilities = MobilePlatformCapabilities.current()
 
-    private var isCompactLayout: Bool { horizontalSizeClass == .compact }
+    private var isCompactLayout: Bool {
+        horizontalSizeClass == .compact || verticalSizeClass == .compact
+    }
 
     @State private var project: MobileProject?
     @State private var toolchain: PreparedToolchain?
@@ -499,11 +502,13 @@ private struct MobileIDEView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.caption.weight(.semibold))
+                        .frame(width: isCompactLayout ? 44 : 30, height: isCompactLayout ? 44 : 30)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Open Project")
             }
             .padding(.horizontal, 12)
-            .frame(height: 36)
+            .frame(height: isCompactLayout ? 44 : 36)
 
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass")
@@ -511,10 +516,10 @@ private struct MobileIDEView: View {
                     .foregroundStyle(.secondary)
                 TextField("Filter", text: $navigatorSearch)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 12))
+                    .font(isCompactLayout ? .body : .system(size: 12))
             }
             .padding(.horizontal, 9)
-            .frame(height: 29)
+            .frame(height: isCompactLayout ? 40 : 29)
             .background(Color(uiColor: .tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 6))
             .padding(.horizontal, 8)
             .padding(.bottom, 7)
@@ -569,12 +574,12 @@ private struct MobileIDEView: View {
                                         .frame(width: 15)
                                         .foregroundStyle(entry.isDirectory ? .secondary : .primary)
                                     Text(entry.name)
-                                        .font(.system(size: 12))
+                                        .font(isCompactLayout ? .body : .system(size: 12))
                                         .lineLimit(1)
                                     Spacer(minLength: 0)
                                 }
                                 .padding(.horizontal, 8)
-                                .frame(height: 25)
+                                .frame(height: isCompactLayout ? 44 : 25)
                                 .contentShape(Rectangle())
                                 .background(activeDocumentID == entry.url ? Color.accentColor.opacity(0.20) : .clear)
                             }
@@ -660,7 +665,7 @@ private struct MobileIDEView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 12)
-                .frame(height: 29)
+                .frame(height: isCompactLayout ? 36 : 29)
                 .background(Color(uiColor: .secondarySystemBackground))
 
                 IDECodeEditor(
@@ -894,7 +899,7 @@ private struct MobileIDEView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 190)
+                .frame(maxWidth: isCompactLayout ? .infinity : 190)
 
                 Spacer()
 
