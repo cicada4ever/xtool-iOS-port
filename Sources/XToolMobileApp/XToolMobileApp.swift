@@ -648,14 +648,24 @@ private struct MobileIDEView: View {
         if let document = activeDocument {
             VStack(spacing: 0) {
                 HStack(spacing: 5) {
-                    Image(systemName: "shippingbox")
-                        .font(.caption2)
-                    Text(project?.name ?? "CompilerProbe")
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 8))
-                    Text(document.title)
-                        .foregroundStyle(.primary)
-                    Spacer()
+                    if isCompactLayout {
+                        Text(document.title)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    } else {
+                        Image(systemName: "shippingbox")
+                            .font(.caption2)
+                        Text(project?.name ?? "CompilerProbe")
+                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8))
+                        Text(document.title)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer(minLength: 4)
                     Text(document.language.rawValue)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -1000,14 +1010,48 @@ private struct MobileIDEView: View {
         }, uniquingKeysWith: { _, latest in latest })
     }
     private var findBar: some View {
-        HStack {
-            TextField("Find", text: $findText).textInputAutocapitalization(.never).autocorrectionDisabled()
-            TextField("Replace", text: $replacement).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Button("Next") { editorCommand = IDEEditorCommand(action: .find(findText)) }
-            Button("Replace") { editorCommand = IDEEditorCommand(action: .replace(findText, replacement, false)) }
-            Button("All") { editorCommand = IDEEditorCommand(action: .replace(findText, replacement, true)) }
-            Button { findVisible = false } label: { Image(systemName: "xmark") }
-        }.font(.caption).padding(8)
+        Group {
+            if isCompactLayout {
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        TextField("Find", text: $findText)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .textFieldStyle(.roundedBorder)
+                        TextField("Replace", text: $replacement)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .textFieldStyle(.roundedBorder)
+                    }
+
+                    HStack(spacing: 10) {
+                        Button("Next") { editorCommand = IDEEditorCommand(action: .find(findText)) }
+                        Button("Replace") { editorCommand = IDEEditorCommand(action: .replace(findText, replacement, false)) }
+                        Button("All") { editorCommand = IDEEditorCommand(action: .replace(findText, replacement, true)) }
+                        Spacer(minLength: 0)
+                        Button {
+                            findVisible = false
+                        } label: {
+                            Image(systemName: "xmark")
+                                .frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Close Find and Replace")
+                    }
+                    .buttonStyle(.bordered)
+                }
+            } else {
+                HStack {
+                    TextField("Find", text: $findText).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("Replace", text: $replacement).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button("Next") { editorCommand = IDEEditorCommand(action: .find(findText)) }
+                    Button("Replace") { editorCommand = IDEEditorCommand(action: .replace(findText, replacement, false)) }
+                    Button("All") { editorCommand = IDEEditorCommand(action: .replace(findText, replacement, true)) }
+                    Button { findVisible = false } label: { Image(systemName: "xmark") }
+                }
+            }
+        }
+        .font(isCompactLayout ? .subheadline : .caption)
+        .padding(8)
     }
     @ViewBuilder private var secondaryEditor: some View {
         VStack {
