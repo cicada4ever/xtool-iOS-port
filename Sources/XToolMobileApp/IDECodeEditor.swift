@@ -207,6 +207,9 @@ struct IDECodeEditor: UIViewRepresentable {
     }
 }
 
+/// Native UIKit editor surface. SwiftUI TextEditor was evaluated but cannot
+/// provide the syntax highlighting, line-number gutter, selection management,
+/// and editor-specific keyboard accessory controls this IDE requires.
 final class EditorContainerView: UIView {
     let gutter = UILabel()
     let textView = UITextView()
@@ -218,7 +221,7 @@ final class EditorContainerView: UIView {
     }
 
     required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+        return nil
     }
 
     override func layoutSubviews() {
