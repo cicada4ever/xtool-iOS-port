@@ -36,12 +36,18 @@ struct IDECodeEditor: UIViewRepresentable {
         view.textView.textContainer.widthTracksTextView = false
         view.textView.textContainer.lineFragmentPadding = 12
         view.textView.textContainerInset = UIEdgeInsets(top: 12, left: 0, bottom: 20, right: 16)
-        view.textView.font = UIFont.monospacedSystemFont(ofSize: 14, weight: .regular)
+        view.textView.font = UIFontMetrics(forTextStyle: .body).scaledFont(
+            for: UIFont.monospacedSystemFont(ofSize: 14, weight: .regular)
+        )
+        view.textView.adjustsFontForContentSizeCategory = true
         view.textView.backgroundColor = .clear
         view.backgroundColor = .secondarySystemBackground
         view.gutter.backgroundColor = .tertiarySystemBackground
         view.gutter.textColor = .secondaryLabel
-        view.gutter.font = UIFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        view.gutter.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(
+            for: UIFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        )
+        view.gutter.adjustsFontForContentSizeCategory = true
         view.gutter.textAlignment = .right
         view.gutter.numberOfLines = 0
         view.gutter.isUserInteractionEnabled = false
