@@ -146,7 +146,7 @@ struct IDEProjectManagerView: View {
                             .lineLimit(1)
                         if current {
                             Text("OPEN")
-                                .font(.system(size: 9, weight: .bold))
+                                .font(.caption2.weight(.bold))
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
                                 .background(Color.accentColor.opacity(0.18), in: Capsule())
@@ -198,6 +198,7 @@ struct IDEProjectManagerView: View {
                         .font(.title3)
                 }
                 .buttonStyle(.borderless)
+                .accessibilityLabel("Project actions for \(item.name)")
             }
 
             HStack(spacing: 12) {
