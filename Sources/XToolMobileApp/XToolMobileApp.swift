@@ -173,13 +173,6 @@ private struct MobileIDEView: View {
                                 Label("Inspector", systemImage: "sidebar.right")
                             }
 
-                            Button {
-                                splitEditor = false
-                                secondDocumentID = nil
-                            } label: {
-                                Label("Close Split Editor", systemImage: "rectangle.split.2x1")
-                            }
-                            .disabled(!splitEditor)
                         } label: {
                             Image(systemName: "ellipsis.circle")
                         }
@@ -1230,7 +1223,11 @@ private struct MobileIDEView: View {
 
     private func runCurrentBuild() {
         guard !githubClient.busy else { appendLog("Wait for the GitHub action to finish before building."); return }
-        consoleVisible = true
+        if isCompactLayout {
+            showingConsole = true
+        } else {
+            consoleVisible = true
+        }
         selectedConsoleTab = .build
         if project != nil {
             buildProjectIPA()
