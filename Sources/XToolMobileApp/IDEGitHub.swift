@@ -139,8 +139,22 @@ final class IDEGitHubClient: ObservableObject {
         value.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
     }
 
+    private func apiURL(_ path: String) throws -> URL {
+        guard let url = URL(string: "https://api.github.com/" + path) else {
+            throw MobileProjectBuildError.invalid("GitHub API returned an invalid request path.")
+        }
+        return url
+    }
+
+    private func oauthURL(_ path: String) throws -> URL {
+        guard let url = URL(string: "https://github.com/" + path) else {
+            throw MobileProjectBuildError.invalid("GitHub sign-in returned an invalid request path.")
+        }
+        return url
+    }
+
     private func api(_ path: String) async throws -> [String: Any] {
-        var request = URLRequest(url: URL(string: "https://api.github.com/" + path)!)
+        var request = URLRequest(url: try apiURL(path))
         request.timeoutInterval = 30
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
@@ -164,7 +178,7 @@ final class IDEGitHubClient: ObservableObject {
     }
 
     private func apiArray(_ path: String) async throws -> [[String: Any]] {
-        var request = URLRequest(url: URL(string: "https://api.github.com/" + path)!)
+        var request = URLRequest(url: try apiURL(path))
         request.timeoutInterval = 45
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
@@ -267,7 +281,7 @@ final class IDEGitHubClient: ObservableObject {
     }
 
     private func oauth(_ path: String, fields: [String: String]) async throws -> [String: Any] {
-        var request = URLRequest(url: URL(string: "https://github.com/" + path)!)
+        var request = URLRequest(url: try oauthURL(path))
         request.httpMethod = "POST"
         request.timeoutInterval = 30
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -1182,7 +1196,9 @@ struct IDEGitHubView: View {
             DisclosureGroup("Advanced: OAuth device sign-in") {
                 Text("Requires your own registered GitHub OAuth app with Device Flow enabled. A GitHub username is not a client ID.")
                     .font(.caption)
-                Link("Register an OAuth app", destination: URL(string: "https://github.com/settings/developers")!)
+                if let registrationURL = URL(string: "https://github.com/settings/developers") {
+                    Link("Register an OAuth app", destination: registrationURL)
+                }
                 TextField("OAuth client ID", text: $clientID)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -1207,7 +1223,14 @@ struct IDEGitHubView: View {
         do {
             error = ""
             try prepareMutation()
-            let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            guard let documentsDirectory = FileManager.default.urls(
+                for: .documentDirectory,
+                in: .userDomainMask
+            ).first else {
+                error = "The app's Documents folder is unavailable."
+                return
+            }
+            let root = documentsDirectory
                 .appendingPathComponent("Projects/GitHub-\(UUID().uuidString.prefix(8))", isDirectory: true)
             client.perform(repository: repository, branch: branch, root: root) { url in
                 onOpen(url)
