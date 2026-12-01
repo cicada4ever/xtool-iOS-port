@@ -42,7 +42,7 @@ private struct XIPDocumentPicker: UIViewControllerRepresentable {
     }
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        // Some iPadOS Files providers expose XIP archives but refuse an
+        // Some iOS and iPadOS Files providers expose XIP archives but refuse an
         // open-in-place handoff. In that case the file looks enabled yet tapping
         // it does nothing. Force import/copy mode so the provider must hand XTool
         // a local readable copy. XTool deletes that temporary copy after SDK
@@ -299,7 +299,7 @@ struct IDEProjectToolsView: View {
             Section("Xcode SDK Extractor") {
                 Label("Extract iPhoneOS SDK from Xcode", systemImage: "shippingbox.and.arrow.backward")
                     .font(.headline)
-                Text("XTool asks iPadOS to make a temporary local copy of the Xcode .xip, extracts only iPhoneOS*.sdk into its mobile runtime, then removes the temporary XIP copy. The rest of Xcode is decoded as needed but never stored on disk.")
+                Text("XTool asks the system Files provider to make a temporary local copy of the Xcode .xip, extracts only iPhoneOS*.sdk into its mobile runtime, then removes the temporary XIP copy. The rest of Xcode is decoded as needed but never stored on disk.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
