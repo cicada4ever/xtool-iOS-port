@@ -18,8 +18,7 @@ private struct MobileIDEView: View {
     private let capabilities = MobilePlatformCapabilities.current()
 
     private var isCompactLayout: Bool {
-        horizontalSizeClass == .compact ||
-            (verticalSizeClass == .compact && UIDevice.current.userInterfaceIdiom == .phone)
+        horizontalSizeClass == .compact || verticalSizeClass == .compact
     }
 
     @State private var project: MobileProject?
@@ -613,7 +612,7 @@ private struct MobileIDEView: View {
                                         Image(systemName: document.language == .swift ? "swift" : "chevron.left.forwardslash.chevron.right")
                                             .font(.caption)
                                         Text(document.title)
-                                            .font(.system(size: 12, weight: activeDocumentID == document.id ? .medium : .regular))
+                                            .font(isCompactLayout ? .subheadline.weight(activeDocumentID == document.id ? .medium : .regular) : .system(size: 12, weight: activeDocumentID == document.id ? .medium : .regular))
                                             .lineLimit(1)
                                         if document.isDirty {
                                             Circle()
