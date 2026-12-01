@@ -1,0 +1,55 @@
+# Codemagic builds XTool Mobile on a macOS host and exports an unsigned IPA.
+# No "triggering" section is intentional: Codemagic runs this workflow only when
+# you manually choose Start new build in the Codemagic UI.
+
+workflows:
+  xtool-mobile-unsigned-ipa:
+    name: XTool Mobile — Unsigned iOS IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+
+    environment:
+      xcode: latest
+      vars:
+        CONFIGURATION: release
+        TRIPLE: arm64-apple-ios
+        XTOOL_COMPILER_JOBS: "3"
+
+    cache:
+      cache_paths:
+        - ~/Library/Caches/org.swift.swiftpm
+
+    scripts:
+      - name: Verify Apple toolchain
+        script: |
+          set -euo pipefail
+          xcodebuild -version
+          swift --version
+          if ! command -v cmake >/dev/null 2>&1; then
+            brew install cmake
+          fi
+          if ! command -v ninja >/dev/null 2>&1; then
+            brew install ninja
+          fi
+          cmake --version
+          ninja --version
+
+      - name: Build XTool Mobile and package unsigned IPA
+        script: |
+          set -euo pipefail
+          CONFIGURATION="$CONFIGURATION" \
+          TRIPLE="$TRIPLE" \
+          XTOOL_COMPILER_JOBS="$XTOOL_COMPILER_JOBS" \
+            bash scripts/build-xtool-mobile-one-shot.sh
+
+      - name: Verify exported IPA
+        script: |
+          set -euo pipefail
+          test -s .build/XToolMobileApp-unsigned.ipa
+          /usr/bin/unzip -l .build/XToolMobileApp-unsigned.ipa | grep -E 'Payload/[^/]+\.app/Info.plist'
+          echo "Unsigned IPA ready: .build/XToolMobileApp-unsigned.ipa"
+
+    artifacts:
+      - .build/XToolMobileApp-unsigned.ipa
+      - .build/xtool-mobile-one-shot.log
+      - .build/mobile-compiler-engine/package/libXToolCompilerEngine.dylib
