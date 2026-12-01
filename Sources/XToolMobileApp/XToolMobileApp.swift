@@ -933,11 +933,14 @@ private struct MobileIDEView: View {
                     appendLog("console cleared")
                 } label: {
                     Image(systemName: "trash")
+                        .frame(width: isCompactLayout ? 44 : 30, height: isCompactLayout ? 44 : 30)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Clear console")
             }
             .padding(.horizontal, 10)
-            .frame(height: 34)
+            .frame(height: isCompactLayout ? 52 : 34)
             .background(Color(uiColor: .tertiarySystemBackground))
 
             if isBuildingProject {
