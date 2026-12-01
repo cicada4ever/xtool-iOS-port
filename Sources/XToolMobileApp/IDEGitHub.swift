@@ -79,6 +79,49 @@ final class IDEGitHubClient: ObservableObject {
         var id: String { fullName }
     }
 
+    struct LocalChange: Identifiable, Hashable {
+        let path: String
+        let kind: String
+        var id: String { path }
+    }
+
+    static func localChanges(in root: URL) -> [LocalChange] {
+        guard let checkout = checkout(in: root) else { return [] }
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+            options: []
+        ) else { return [] }
+
+        var found: [String: String] = [:]
+        for case let fileURL as URL in enumerator {
+            let path = String(fileURL.path.dropFirst(root.path.count + 1))
+            if path == ".xtool" || path.hasPrefix(".xtool/") {
+                if path == ".xtool" { enumerator.skipDescendants() }
+                continue
+            }
+            guard let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                  values.isRegularFile == true, values.isSymbolicLink != true,
+                  let data = try? Data(contentsOf: fileURL) else { continue }
+            let hash = Self.hash(data)
+            if let baseline = checkout.files[path] {
+                if baseline.hash != hash { found[path] = "Modified" }
+            } else {
+                found[path] = "Added"
+            }
+        }
+
+        for path in checkout.files.keys where found[path] == nil {
+            let file = root.appendingPathComponent(path)
+            if !fm.fileExists(atPath: file.path) {
+                found[path] = "Deleted"
+            }
+        }
+        return found.map { LocalChange(path: $0.key, kind: $0.value) }
+            .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+    }
+
     @Published var repositories: [Repository] = []
     @Published var branches: [String] = []
     @Published var selectedBranch = ""
@@ -557,6 +600,62 @@ final class IDEGitHubClient: ObservableObject {
         }
     }
 
+    func diffPreview(path: String, root: URL) async throws -> String {
+        guard let checkout = Self.checkout(in: root) else {
+            throw MobileProjectBuildError.invalid("This project has no GitHub checkout metadata.")
+        }
+        let parts = checkout.repository.split(separator: "/")
+        guard parts.count == 2 else {
+            throw MobileProjectBuildError.invalid("Invalid repository metadata.")
+        }
+        let prefix = "repos/\(component(String(parts[0])))/\(component(String(parts[1])))"
+        let commit = try await api(prefix + "/git/commits/" + checkout.commit)
+        guard let tree = commit["tree"] as? [String: Any],
+              let treeSHA = tree["sha"] as? String else {
+            throw MobileProjectBuildError.invalid("Could not load the base commit tree.")
+        }
+        let treeResponse = try await api(prefix + "/git/trees/" + component(treeSHA) + "?recursive=1")
+        guard let entries = treeResponse["tree"] as? [[String: Any]] else {
+            throw MobileProjectBuildError.invalid("Could not load the base file tree.")
+        }
+
+        var original = Data()
+        if let entry = entries.first(where: { $0["path"] as? String == path }),
+           let blobSHA = entry["sha"] as? String {
+            let blob = try await api(prefix + "/git/blobs/" + component(blobSHA))
+            guard let encoded = blob["content"] as? String,
+                  let decoded = Data(base64Encoded: encoded, options: .ignoreUnknownCharacters) else {
+                throw MobileProjectBuildError.invalid("Could not decode the original file.")
+            }
+            original = decoded
+        }
+        let localURL = try MobileWorkspaceTools.destination(path, in: root)
+        let current = FileManager.default.fileExists(atPath: localURL.path)
+            ? try Data(contentsOf: localURL)
+            : Data()
+
+        guard let oldText = String(data: original, encoding: .utf8),
+              let newText = String(data: current, encoding: .utf8) else {
+            return "Binary file comparison is not available.\n\nPath: \(path)\nOriginal: \(original.count) bytes\nLocal: \(current.count) bytes"
+        }
+        let oldLines = oldText.components(separatedBy: "\n")
+        let newLines = newText.components(separatedBy: "\n")
+        let difference = newLines.difference(from: oldLines)
+        var output = ["--- a/\(path)", "+++ b/\(path)", ""]
+        for change in difference {
+            switch change {
+            case .remove(_, let line, _):
+                output.append("-" + line)
+            case .insert(_, let line, _):
+                output.append("+" + line)
+            }
+        }
+        if output.count == 3 {
+            output.append("No textual differences.")
+        }
+        return output.joined(separator: "\n")
+    }
+
     /// Pushes a reviewed working-tree snapshot through GitHub's Git database API.
     /// It refuses to overwrite a branch that moved since the last successful pull.
     func pushLocalChanges(root: URL, message: String) async throws {
@@ -733,6 +832,10 @@ struct IDEGitHubView: View {
     @State private var personalToken = ""
     @State private var repositorySearch = ""
     @State private var commitMessage = "Update from XTool"
+    @State private var workingChanges: [IDEGitHubClient.LocalChange] = []
+    @State private var showingDiff = false
+    @State private var diffTitle = "Diff"
+    @State private var diffText = ""
     @State private var error = ""
 
     var body: some View {
@@ -798,6 +901,28 @@ struct IDEGitHubView: View {
         .task {
             await client.restoreAccount()
             await client.loadRepositories()
+            refreshWorkingChanges()
+        }
+        .onChange(of: client.status) { _ in
+            refreshWorkingChanges()
+        }
+        .sheet(isPresented: $showingDiff) {
+            NavigationStack {
+                ScrollView {
+                    Text(diffText)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                }
+                .navigationTitle(diffTitle)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showingDiff = false }
+                    }
+                }
+            }
         }
     }
 
@@ -962,6 +1087,49 @@ struct IDEGitHubView: View {
                     .font(.caption)
                 Text("Conflicting local edits stop the pull so you can resolve them.")
                     .font(.caption)
+            }
+
+            Section("Working tree · \(workingChanges.count)") {
+                Button {
+                    refreshWorkingChanges()
+                } label: {
+                    Label("Refresh change list", systemImage: "arrow.clockwise")
+                }
+                if workingChanges.isEmpty {
+                    Text("No local changes detected.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(workingChanges) { change in
+                        Button {
+                            diffTitle = change.path
+                            diffText = "Loading diff…"
+                            showingDiff = true
+                            Task {
+                                do {
+                                    diffText = try await client.diffPreview(path: change.path, root: root)
+                                } catch {
+                                    diffText = String(describing: error)
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 10) {
+                                Text(change.kind == "Added" ? "A" : (change.kind == "Deleted" ? "D" : "M"))
+                                    .font(.caption.monospaced().weight(.bold))
+                                    .foregroundStyle(change.kind == "Deleted" ? Color.red : Color.accentColor)
+                                    .frame(width: 22)
+                                Text(change.path)
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(2)
+                                Spacer(minLength: 4)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
         }
     }
