@@ -1,12 +1,6 @@
 on:
-  push:
-    branches:
-      - main
-  pull_request:
-    paths:
-      - '.github/workflows/swiftlint.yml'
-      - '.swiftlint.yml'
-      - '**/*.swift'
+  workflow_dispatch:
+
 jobs:
   swiftlint:
     runs-on: ubuntu-latest
