@@ -132,6 +132,7 @@ See [`docs/mobile-project-builds.md`](docs/mobile-project-builds.md) for the det
 XTool Mobile includes more than the compiler pipeline. The current workspace contains:
 
 - Swift-oriented code editing with syntax highlighting, lexical suggestions, find/replace, project search, diagnostic underlines, split editors, and keyboard shortcuts.
+- An adaptive SwiftUI workspace: compact iPhone layouts use native navigation and toolbars with sheet-based Files, Inspector, and Console panels; wider layouts retain the resizable multi-pane workspace.
 - Project file/folder creation, rename/move, project trash with undo, build history, issue navigation, cache management, and IPA/log export.
 - GitHub public repository import plus authenticated access using a fine-grained token or an optional OAuth device-flow configuration.
 - Snapshot-based pulls that preserve local edits when possible and stop on detected local/remote conflicts.
@@ -139,7 +140,7 @@ XTool Mobile includes more than the compiler pipeline. The current workspace con
 
 The GitHub integration is **not a full Git client**: it does not push, merge branches, resolve submodules, or materialize Git LFS content.
 
-The assistant also does **not** embed Codex inside the iPad app. It speaks the Codex app-server protocol to a separately running trusted host. Proposed edits are reviewed and applied locally by XTool Mobile.
+The assistant also does **not** embed Codex inside the mobile app. It speaks the Codex app-server protocol to a separately running trusted host. Proposed edits are reviewed and applied locally by XTool Mobile.
 
 See [`docs/mobile-ide-features.md`](docs/mobile-ide-features.md) for connection setup, security boundaries, GitHub behavior, and UI limits.
 
@@ -186,7 +187,7 @@ The important current boundaries are:
 - **Signing:** XTool Mobile exports an unsigned IPA. It does not call `codesign` or provision the generated app in the mobile build path.
 - **SwiftPM resolution:** dependency fetching, arbitrary manifest evaluation, build-tool plugins, and macro executables still need host preparation.
 - **Apple build tools:** asset catalogs, storyboards, Metal shader compilation, and similar Xcode toolchain steps must currently be prepared externally when required.
-- **Compiler-engine rebuilds:** the iPad app reuses the installed engine; it does not build Swift/LLVM with CMake/Ninja on-device.
+- **Compiler-engine rebuilds:** the mobile app reuses the installed engine; it does not build Swift/LLVM with CMake/Ninja on-device.
 - **Full self-hosting:** the repo contains an experimental path for rebuilding XTool's Swift app layer on-device with prepared native dependencies, but that is not the same as rebuilding the compiler toolchain itself.
 
 ## Repository layout
@@ -214,6 +215,10 @@ bash scripts/test-mobile-project.sh
 ```
 
 These checks cover build graph behavior, packaging, linker/runtime discovery, failure handling, path relocation, and project preparation logic. They do **not** replace real device validation of SwiftUI/UIKit compilation, authentication flows, external signing, installation, and launch.
+
+## GitHub Actions
+
+Repository workflows are intentionally manual-only. The build, release, and SwiftLint workflows use `workflow_dispatch`; pushes, pull requests, and tag pushes do not automatically start them. The release workflow also runs only when manually dispatched against a tag ref.
 
 ## Relationship to upstream xtool
 
