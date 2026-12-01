@@ -184,7 +184,8 @@ final class IDEGitHubClient: ObservableObject {
                 }
                 values = try await apiArray("user/repos?per_page=100&sort=updated&direction=desc")
             } else {
-                let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
+                let searchCharacters = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+                let encoded = query.addingPercentEncoding(withAllowedCharacters: searchCharacters) ?? query
                 let result = try await api("search/repositories?q=\(encoded)&per_page=50&sort=updated")
                 values = result["items"] as? [[String: Any]] ?? []
             }
@@ -204,7 +205,7 @@ final class IDEGitHubClient: ObservableObject {
         }
     }
 
-    func selectRepository(_ fullName: String) async {
+    func selectRepository(_ fullName: String, defaultBranch: String? = nil) async {
         let parts = fullName.split(separator: "/")
         guard parts.count == 2 else { return }
         status = "Loading branches…"
@@ -213,7 +214,7 @@ final class IDEGitHubClient: ObservableObject {
                 "repos/\(component(String(parts[0])))/\(component(String(parts[1])))/branches?per_page=100"
             )
             branches = values.compactMap { $0["name"] as? String }.sorted()
-            selectedBranch = branches.first ?? "main"
+            selectedBranch = defaultBranch.flatMap { branches.contains($0) ? $0 : nil } ?? branches.first ?? "main"
             status = "Choose a branch, then import the repository."
         } catch {
             branches = []
@@ -867,7 +868,7 @@ struct IDEGitHubView: View {
                     Button {
                         repository = item.fullName
                         branch = item.defaultBranch
-                        Task { await client.selectRepository(item.fullName) }
+                        Task { await client.selectRepository(item.fullName, defaultBranch: item.defaultBranch) }
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: item.isPrivate ? "lock.fill" : "globe")
