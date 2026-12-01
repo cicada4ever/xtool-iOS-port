@@ -209,16 +209,9 @@ private struct MobileIDEView: View {
                 discoverCompilerEngineIfNeeded()
                 discoverBundledRuntimeIfNeeded()
             }
-            .onChange(of: horizontalSizeClass) { _ in
-                if isCompactLayout {
-                    splitEditor = false
-                }
-            }
-            .onChange(of: verticalSizeClass) { _ in
-                if isCompactLayout {
-                    splitEditor = false
-                }
-            }
+            // Keep split-editor state in the workspace while switching layouts.
+            // Compact layouts may hide the secondary pane, but returning to a wide
+            // layout should restore the user's previous split-editor selection.
             .fileImporter(
                 isPresented: $showingProjectImporter,
                 allowedContentTypes: [.folder],
@@ -364,6 +357,7 @@ private struct MobileIDEView: View {
                     .frame(width: 30, height: 30)
             }
             .help("Toggle Project Navigator")
+            .accessibilityLabel("Toggle Project Navigator")
 
             Button {
                 showingProjectImporter = true
@@ -372,6 +366,7 @@ private struct MobileIDEView: View {
                     .frame(width: 30, height: 30)
             }
             .help("Open Project")
+            .accessibilityLabel("Open Project")
 
             Divider()
                 .frame(height: 24)
@@ -392,6 +387,7 @@ private struct MobileIDEView: View {
             .disabled(toolchain == nil || compilerEngine == nil || isBuilding)
             .keyboardShortcut("b", modifiers: .command)
             .help("Build Project and Export Unsigned IPA (⌘B)")
+            .accessibilityLabel("Build Project and Export Unsigned IPA")
 
             Button {
                 saveActiveDocument()
@@ -402,6 +398,7 @@ private struct MobileIDEView: View {
             .disabled(activeDocument == nil || activeDocument?.isDirty != true)
             .keyboardShortcut("s", modifiers: .command)
             .help("Save (⌘S)")
+            .accessibilityLabel("Save File")
 
             HStack(spacing: 7) {
                 Image(systemName: "hammer.fill")
@@ -436,6 +433,7 @@ private struct MobileIDEView: View {
                 Button("Assistant") { showingAssistant = true }.keyboardShortcut("j", modifiers: [.command, .shift])
             } label: { Image(systemName: "slider.horizontal.3").frame(width: 30, height: 30) }
             .disabled(isBuilding)
+            .accessibilityLabel("Workspace Actions")
 
             ViewThatFits(in: .horizontal) {
                 connectionActions.labelStyle(.titleAndIcon)
@@ -451,6 +449,7 @@ private struct MobileIDEView: View {
                     .frame(width: 30, height: 30)
             }
             .help("Toggle Debug Area")
+            .accessibilityLabel("Toggle Console")
 
             Button {
                 inspectorVisible.toggle()
@@ -459,6 +458,7 @@ private struct MobileIDEView: View {
                     .frame(width: 30, height: 30)
             }
             .help("Toggle Inspector")
+            .accessibilityLabel("Toggle Inspector")
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 12)
@@ -1057,6 +1057,7 @@ private struct MobileIDEView: View {
                     Button("Replace") { editorCommand = IDEEditorCommand(action: .replace(findText, replacement, false)) }
                     Button("All") { editorCommand = IDEEditorCommand(action: .replace(findText, replacement, true)) }
                     Button { findVisible = false } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel("Close Find and Replace")
                 }
             }
         }
