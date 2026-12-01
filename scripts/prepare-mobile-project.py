@@ -42,22 +42,28 @@ def dependency_order(root, commands, dependencies):
 
 class Inputs:
     def __init__(self, output, project, build, sdk, resources):
-        self.output, self.project, self.build = output, project, build
-        self.sdk, self.resources = sdk, resources
+        # Resolve symlinked workspace roots once so all later path comparisons use
+        # the same canonical paths (macOS commonly aliases /var through /private/var).
+        self.output, self.project, self.build = output.resolve(), project.resolve(), build.resolve()
+        self.sdk, self.resources = sdk.resolve(), resources.resolve()
         self.copied = set()
         self.text_files = set()
         self.originals = {}
 
     def destination(self, path):
-        path = Path(os.path.abspath(path))
+        # Path.absolute()/abspath() removes '..' but does not resolve symlinks.
+        # Resolve both sides before is_relative_to(), otherwise /var and
+        # /private/var can be misclassified as unrelated external directories.
+        path = Path(path).resolve()
         for base, prefix in [(self.build, "PreparedBuild"), (self.project, "Project")]:
+            base = base.resolve()
             if path.is_relative_to(base):
                 return Path(prefix) / path.relative_to(base)
         # External local packages retain a unique absolute-path namespace.
         return Path("External") / path.relative_to(path.anchor)
 
     def copy(self, path):
-        path = Path(os.path.abspath(path))
+        path = Path(path).resolve()
         if not path.exists():
             raise ValueError(f"Build input is missing: {path}")
         relative = self.destination(path)

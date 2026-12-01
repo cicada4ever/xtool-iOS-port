@@ -68,6 +68,19 @@ class PreparationTests(unittest.TestCase):
         self.assertTrue((output.parent / 'relative.h').is_file())
         self.assertTrue((output.parent / '../absolute.h').is_file())
 
+    def test_destination_normalizes_symlinked_project_paths(self):
+        source = self.project / 'Hello.swift'
+        source.write_text('func hello() {}')
+        alias = self.root / 'temporary-alias'
+        alias.symlink_to(self.root, target_is_directory=True)
+
+        # Simulate macOS reporting the same workspace through a /private/var
+        # style alias while the project root was supplied through /var.
+        aliased_source = alias / 'project' / 'Hello.swift'
+        self.assertEqual(self.inputs.destination(aliased_source), Path('Project/Hello.swift'))
+        self.assertEqual(self.inputs.copy(aliased_source), 'Project/Hello.swift')
+        self.assertTrue((self.output / 'Project/Hello.swift').is_file())
+
     def test_rejects_runtime_plugin_and_missing_input(self):
         with self.assertRaisesRegex(ValueError, 'unsupported runtime'):
             prepare.frontend_flags(['-load-plugin-executable', '/host/macro#Macro'], [], self.inputs)
