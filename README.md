@@ -25,7 +25,7 @@ This repository is no longer just the upstream desktop xtool project. Its main f
 | On-device code signing / provisioning | **Not performed by the mobile build pipeline** |
 | Arbitrary `Package.swift` evaluation and dependency fetching | **Not yet available on-device** |
 | SwiftPM plugins / macro executables | **Not yet available on-device** |
-| Rebuilding Swift/LLVM itself on iPad | **Not supported** |
+| Rebuilding Swift/LLVM itself on the mobile device | **Not supported** |
 | Full Xcode project compatibility | **Not supported** |
 
 ## What XTool Mobile actually does
@@ -123,7 +123,7 @@ python3 scripts/prepare-mobile-project.py \
   --zip
 ```
 
-The exporter uses information from a successful host build instead of pretending to parse the SwiftPM manifest language itself. Swift modules can then be rebuilt on iPad while prepared native dependency objects and generated inputs remain frozen until the project is prepared again.
+The exporter uses information from a successful host build instead of pretending to parse the SwiftPM manifest language itself. Swift modules can then be rebuilt on the mobile device while prepared native dependency objects and generated inputs remain frozen until the project is prepared again.
 
 See [`docs/mobile-project-builds.md`](docs/mobile-project-builds.md) for the detailed project schema, SwiftPM export flow, runtime requirements, and current limitations.
 
