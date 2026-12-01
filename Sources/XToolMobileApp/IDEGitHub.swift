@@ -202,7 +202,7 @@ final class IDEGitHubClient: ObservableObject {
     }
 
     private func apiWrite(_ path: String, method: String, body: [String: Any]) async throws -> [String: Any] {
-        var request = URLRequest(url: URL(string: "https://api.github.com/" + path)!)
+        var request = URLRequest(url: try apiURL(path))
         request.httpMethod = method
         request.timeoutInterval = 60
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
@@ -1163,10 +1163,9 @@ struct IDEGitHubView: View {
             Label("Connect with a personal access token", systemImage: "key.fill")
                 .font(.headline)
             Text("1. Create a fine-grained token on GitHub. Select your repositories and set Contents to Read and write so XTool can pull and push commits.")
-            Link(
-                "Create token on GitHub",
-                destination: URL(string: "https://github.com/settings/personal-access-tokens/new")!
-            )
+            if let tokenURL = URL(string: "https://github.com/settings/personal-access-tokens/new") {
+                Link("Create token on GitHub", destination: tokenURL)
+            }
             Text("2. Copy the token, return here and paste it below. Use a token, not your GitHub password.")
             SecureField("Paste GitHub token", text: $personalToken)
                 .textInputAutocapitalization(.never)
