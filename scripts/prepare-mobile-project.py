@@ -99,7 +99,11 @@ class Inputs:
                 return replacement + '/' + path.relative_to(base).as_posix()
             if path.resolve().is_relative_to(base.resolve()):
                 return replacement + '/' + path.resolve().relative_to(base.resolve()).as_posix()
-        if path == self.build / 'Modules':
+        # SwiftPM/macOS may report the same build directory through a symlinked
+        # /var vs /private/var path. Compare canonical paths before treating the
+        # generated Modules directory as a build-relative input; it need not exist
+        # in the host build tree because XTool Mobile creates it on-device.
+        if path.resolve() == (self.build / 'Modules').resolve():
             return '${BUILD}/Modules'
         return '${PROJECT}/' + self.copy(path)
 
