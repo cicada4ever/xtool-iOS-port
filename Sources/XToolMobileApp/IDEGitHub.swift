@@ -71,6 +71,18 @@ final class IDEGitHubClient: ObservableObject {
         let files: [String: Baseline]
     }
 
+    struct Repository: Identifiable, Hashable {
+        let fullName: String
+        let description: String
+        let isPrivate: Bool
+        let defaultBranch: String
+        var id: String { fullName }
+    }
+
+    @Published var repositories: [Repository] = []
+    @Published var branches: [String] = []
+    @Published var selectedBranch = ""
+
     static func checkout(in root: URL) -> Checkout? {
         (try? Data(contentsOf: root.appendingPathComponent(".xtool/github.json")))
             .flatMap { try? JSONDecoder().decode(Checkout.self, from: $0) }
@@ -106,6 +118,108 @@ final class IDEGitHubClient: ObservableObject {
             throw MobileProjectBuildError.invalid("Unexpected GitHub response")
         }
         return object
+    }
+
+    private func apiArray(_ path: String) async throws -> [[String: Any]] {
+        var request = URLRequest(url: URL(string: "https://api.github.com/" + path)!)
+        request.timeoutInterval = 45
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        if !token.isEmpty {
+            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            let http = response as? HTTPURLResponse
+            throw MobileProjectBuildError.invalid(
+                MobileConnectionSettings.githubFailure(
+                    status: http?.statusCode ?? 0,
+                    rateLimited: http?.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0"
+                )
+            )
+        }
+        guard let values = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            throw MobileProjectBuildError.invalid("Unexpected GitHub list response")
+        }
+        return values
+    }
+
+    private func apiWrite(_ path: String, method: String, body: [String: Any]) async throws -> [String: Any] {
+        var request = URLRequest(url: URL(string: "https://api.github.com/" + path)!)
+        request.httpMethod = method
+        request.timeoutInterval = 60
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if !token.isEmpty {
+            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            let http = response as? HTTPURLResponse
+            throw MobileProjectBuildError.invalid(
+                MobileConnectionSettings.githubFailure(
+                    status: http?.statusCode ?? 0,
+                    rateLimited: http?.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0"
+                )
+            )
+        }
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw MobileProjectBuildError.invalid("Unexpected GitHub write response")
+        }
+        return object
+    }
+
+    func loadRepositories(query: String = "") async {
+        guard !busy else { return }
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        status = "Loading repositories…"
+        do {
+            let values: [[String: Any]]
+            if query.isEmpty {
+                guard !account.isEmpty else {
+                    repositories = []
+                    status = "Sign in to browse your repositories, or search public repositories by name."
+                    return
+                }
+                values = try await apiArray("user/repos?per_page=100&sort=updated&direction=desc")
+            } else {
+                let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
+                let result = try await api("search/repositories?q=\(encoded)&per_page=50&sort=updated")
+                values = result["items"] as? [[String: Any]] ?? []
+            }
+            repositories = values.compactMap { item in
+                guard let fullName = item["full_name"] as? String else { return nil }
+                return Repository(
+                    fullName: fullName,
+                    description: item["description"] as? String ?? "",
+                    isPrivate: item["private"] as? Bool ?? false,
+                    defaultBranch: item["default_branch"] as? String ?? "main"
+                )
+            }
+            status = "Found \(repositories.count) repositories."
+        } catch {
+            lastError = String(describing: error)
+            status = "Could not load repositories"
+        }
+    }
+
+    func selectRepository(_ fullName: String) async {
+        let parts = fullName.split(separator: "/")
+        guard parts.count == 2 else { return }
+        status = "Loading branches…"
+        do {
+            let values = try await apiArray(
+                "repos/\(component(String(parts[0])))/\(component(String(parts[1])))/branches?per_page=100"
+            )
+            branches = values.compactMap { $0["name"] as? String }.sorted()
+            selectedBranch = branches.first ?? "main"
+            status = "Choose a branch, then import the repository."
+        } catch {
+            branches = []
+            lastError = String(describing: error)
+            status = "Could not load branches"
+        }
     }
 
     private func oauth(_ path: String, fields: [String: String]) async throws -> [String: Any] {
@@ -442,6 +556,150 @@ final class IDEGitHubClient: ObservableObject {
         }
     }
 
+    /// Pushes a reviewed working-tree snapshot through GitHub's Git database API.
+    /// It refuses to overwrite a branch that moved since the last successful pull.
+    func pushLocalChanges(root: URL, message: String) async throws {
+        guard !token.isEmpty else {
+            throw MobileProjectBuildError.invalid("Connect a GitHub account with repository Contents write access before pushing.")
+        }
+        guard let checkout = Self.checkout(in: root) else {
+            throw MobileProjectBuildError.invalid("Import this repository into XTool before pushing.")
+        }
+        let commitMessage = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !commitMessage.isEmpty else {
+            throw MobileProjectBuildError.invalid("Enter a commit message.")
+        }
+
+        let parts = checkout.repository.split(separator: "/")
+        guard parts.count == 2 else {
+            throw MobileProjectBuildError.invalid("Invalid repository metadata.")
+        }
+        let prefix = "repos/\(component(String(parts[0])))/\(component(String(parts[1])))"
+        let refPath = prefix + "/git/ref/heads/" + component(checkout.branch)
+        let ref = try await api(refPath)
+        guard let refObject = ref["object"] as? [String: Any],
+              let remoteHead = refObject["sha"] as? String,
+              remoteHead == checkout.commit else {
+            throw MobileProjectBuildError.invalid("The GitHub branch has new commits. Pull and resolve changes before pushing.")
+        }
+
+        let commit = try await api(prefix + "/git/commits/" + checkout.commit)
+        guard let tree = commit["tree"] as? [String: Any],
+              let baseTree = tree["sha"] as? String else {
+            throw MobileProjectBuildError.invalid("Could not read the current GitHub tree.")
+        }
+
+        let fm = FileManager.default
+        var localFiles: [String: Data] = [:]
+        var totalBytes = 0
+        guard let enumerator = fm.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+            options: []
+        ) else {
+            throw MobileProjectBuildError.invalid("Could not scan the local project.")
+        }
+        for case let fileURL as URL in enumerator {
+            let relative = String(fileURL.path.dropFirst(root.path.count + 1))
+            if relative == ".xtool" || relative.hasPrefix(".xtool/") {
+                if relative == ".xtool" { enumerator.skipDescendants() }
+                continue
+            }
+            let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true else { continue }
+            let data = try Data(contentsOf: fileURL)
+            guard data.count <= 20_000_000 else {
+                throw MobileProjectBuildError.invalid("File exceeds the 20 MB push limit: \(relative)")
+            }
+            totalBytes += data.count
+            guard totalBytes <= 200_000_000, localFiles.count < 2000 else {
+                throw MobileProjectBuildError.invalid("Push supports up to 2,000 regular files / 200 MB.")
+            }
+            _ = try MobileWorkspaceTools.destination(relative, in: root)
+            localFiles[relative] = data
+        }
+
+        let changed = Set(localFiles.keys).union(checkout.files.keys)
+            .filter { localFiles[$0].map(Self.hash) != checkout.files[$0]?.hash }
+            .sorted()
+        guard !changed.isEmpty else {
+            status = "No local changes to push."
+            return
+        }
+
+        var treeEntries: [[String: Any]] = []
+        var nextFiles = checkout.files
+        for (index, path) in changed.enumerated() {
+            try Task.checkCancellation()
+            status = "Preparing commit \(index + 1)/\(changed.count): \(path)"
+            guard let data = localFiles[path] else {
+                treeEntries.append(["path": path, "mode": "100644", "type": "blob", "sha": NSNull()])
+                nextFiles.removeValue(forKey: path)
+                continue
+            }
+            let blob = try await apiWrite(
+                prefix + "/git/blobs",
+                method: "POST",
+                body: ["content": data.base64EncodedString(), "encoding": "base64"]
+            )
+            guard let blobSHA = blob["sha"] as? String else {
+                throw MobileProjectBuildError.invalid("GitHub did not return a blob identifier for \(path).")
+            }
+            treeEntries.append(["path": path, "mode": "100644", "type": "blob", "sha": blobSHA])
+            nextFiles[path] = Baseline(sha: blobSHA, hash: Self.hash(data))
+        }
+
+        let newTree = try await apiWrite(
+            prefix + "/git/trees",
+            method: "POST",
+            body: ["base_tree": baseTree, "tree": treeEntries]
+        )
+        guard let treeSHA = newTree["sha"] as? String else {
+            throw MobileProjectBuildError.invalid("GitHub did not create the commit tree.")
+        }
+        let newCommit = try await apiWrite(
+            prefix + "/git/commits",
+            method: "POST",
+            body: ["message": commitMessage, "tree": treeSHA, "parents": [checkout.commit]]
+        )
+        guard let commitSHA = newCommit["sha"] as? String else {
+            throw MobileProjectBuildError.invalid("GitHub did not create the commit.")
+        }
+        _ = try await apiWrite(
+            refPath,
+            method: "PATCH",
+            body: ["sha": commitSHA, "force": false]
+        )
+
+        let metadata = Checkout(
+            repository: checkout.repository,
+            branch: checkout.branch,
+            commit: commitSHA,
+            files: nextFiles
+        )
+        let metadataURL = root.appendingPathComponent(".xtool/github.json")
+        try fm.createDirectory(at: metadataURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(metadata).write(to: metadataURL, options: .atomic)
+        status = "Pushed \(changed.count) changed file(s) in commit \(commitSHA.prefix(8))."
+    }
+
+    func performPush(root: URL, message: String) {
+        guard !busy else { return }
+        busy = true
+        lastError = ""
+        operation = Task {
+            defer { busy = false }
+            do {
+                try await pushLocalChanges(root: root, message: message)
+            } catch is CancellationError {
+                status = "Push cancelled."
+            } catch {
+                lastError = String(describing: error)
+                status = "GitHub push failed"
+            }
+        }
+    }
+
     func perform(repository: String, branch: String, root: URL, completion: @escaping (URL) -> Void) {
         guard !busy else { return }
         busy = true
@@ -472,6 +730,8 @@ struct IDEGitHubView: View {
     @State private var repository = ""
     @State private var branch = ""
     @State private var personalToken = ""
+    @State private var repositorySearch = ""
+    @State private var commitMessage = "Update from XTool"
     @State private var error = ""
 
     var body: some View {
@@ -534,7 +794,10 @@ struct IDEGitHubView: View {
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle(tab == "Projects" ? "Project Manager" : "GitHub")
-        .task { await client.restoreAccount() }
+        .task {
+            await client.restoreAccount()
+            await client.loadRepositories()
+        }
     }
 
     private var bannerSubtitle: String {
@@ -580,6 +843,78 @@ struct IDEGitHubView: View {
             Text("Source files are downloaded to Projects. Buildable projects need xtool-mobile.json; dependencies may need host preparation.")
         }
 
+        Section("Browse repositories") {
+            TextField("Search repositories", text: $repositorySearch)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .onSubmit { Task { await client.loadRepositories(query: repositorySearch) } }
+            Button {
+                Task { await client.loadRepositories(query: repositorySearch) }
+            } label: {
+                Label("Search / Refresh", systemImage: "magnifyingglass")
+            }
+            .disabled(client.busy)
+
+            if client.repositories.isEmpty {
+                Text(client.account.isEmpty
+                     ? "Sign in to see your repositories. You can search public repositories by name."
+                     : "No repositories loaded yet. Tap Search / Refresh.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(client.repositories) { item in
+                    Button {
+                        repository = item.fullName
+                        branch = item.defaultBranch
+                        Task { await client.selectRepository(item.fullName) }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: item.isPrivate ? "lock.fill" : "globe")
+                                .foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(item.fullName)
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                if !item.description.isEmpty {
+                                    Text(item.description)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                }
+                                Text(item.isPrivate ? "Private" : "Public")
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if !client.branches.isEmpty {
+                Picker("Branch", selection: $client.selectedBranch) {
+                    ForEach(client.branches, id: \.self) { value in
+                        Text(value).tag(value)
+                    }
+                }
+                Button {
+                    branch = client.selectedBranch
+                    importRepository()
+                } label: {
+                    Label("Import selected repository", systemImage: "arrow.down.circle.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(client.busy || repository.isEmpty || client.selectedBranch.isEmpty)
+            }
+        }
+
         if let root = projectRoot, let checkout = IDEGitHubClient.checkout(in: root) {
             Section("Current checkout") {
                 Label(checkout.repository, systemImage: "folder")
@@ -602,6 +937,25 @@ struct IDEGitHubView: View {
                     }
                 }
                 .disabled(client.busy)
+
+                TextField("Commit message", text: $commitMessage)
+                Button {
+                    do {
+                        error = ""
+                        try prepareMutation()
+                        client.performPush(root: root, message: commitMessage)
+                    } catch {
+                        self.error = String(describing: error)
+                    }
+                } label: {
+                    Label("Commit & Push changes", systemImage: "arrow.up.circle.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(client.busy || client.account.isEmpty || commitMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                Text("Push creates a GitHub commit from local file changes. If the remote branch moved, pull first; local files are never force-pushed.")
+                    .font(.caption)
                 Text("Conflicting local edits stop the pull so you can resolve them.")
                     .font(.caption)
             }
@@ -683,7 +1037,8 @@ struct IDEGitHubView: View {
             try prepareMutation()
             let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                 .appendingPathComponent("Projects/GitHub-\(UUID().uuidString.prefix(8))", isDirectory: true)
-            client.perform(repository: repository, branch: branch, root: root) { url in
+            let selected = client.selectedBranch.isEmpty ? branch : client.selectedBranch
+            client.perform(repository: repository, branch: selected, root: root) { url in
                 onOpen(url)
             }
         } catch {
