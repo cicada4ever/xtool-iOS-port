@@ -494,6 +494,7 @@ private struct MobileIDEView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button {
+                    showingNavigator = false
                     showingProjectImporter = true
                 } label: {
                     Image(systemName: "plus")
@@ -533,6 +534,7 @@ private struct MobileIDEView: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                     Button("Open Project…") {
+                        showingNavigator = false
                         showingProjectImporter = true
                     }
                     .buttonStyle(.bordered)
