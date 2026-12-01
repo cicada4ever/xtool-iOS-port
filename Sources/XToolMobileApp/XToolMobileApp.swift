@@ -7,13 +7,16 @@ struct XToolMobileApp: App {
     var body: some Scene {
         WindowGroup {
             MobileIDEView()
-                .preferredColorScheme(.dark)
         }
     }
 }
 
 private struct MobileIDEView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
     private let capabilities = MobilePlatformCapabilities.current()
+
+    private var isCompactLayout: Bool { horizontalSizeClass == .compact }
 
     @State private var project: MobileProject?
     @State private var toolchain: PreparedToolchain?
@@ -40,6 +43,9 @@ private struct MobileIDEView: View {
     @State private var showingTools = false
     @State private var showingGitHub = false
     @State private var showingAssistant = false
+    @State private var showingNavigator = false
+    @State private var showingInspector = false
+    @State private var showingConsole = false
     @StateObject private var assistantClient = IDECodexChat()
     @StateObject private var githubClient = IDEGitHubClient()
     @State private var toolsPath = ""
@@ -71,6 +77,243 @@ private struct MobileIDEView: View {
     @State private var selectedConsoleTab: ConsoleTab = .build
 
     var body: some View {
+        NavigationStack {
+            Group {
+                if isCompactLayout {
+                    compactWorkspace
+                } else {
+                    regularWorkspace
+                }
+            }
+            .background(Color(uiColor: .systemBackground))
+            .navigationTitle(project?.name ?? "XTool")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(isCompactLayout ? .visible : .hidden, for: .navigationBar)
+            .toolbar {
+                if isCompactLayout {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button {
+                            showingNavigator = true
+                        } label: {
+                            Image(systemName: "folder")
+                        }
+                        .accessibilityLabel("Show project files")
+                    }
+
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button {
+                            runCurrentBuild()
+                        } label: {
+                            if isBuilding {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Image(systemName: "play.fill")
+                            }
+                        }
+                        .disabled(toolchain == nil || compilerEngine == nil || isBuilding)
+                        .accessibilityLabel("Build project and export unsigned IPA")
+
+                        Menu {
+                            Button {
+                                showingProjectImporter = true
+                            } label: {
+                                Label("Open Project…", systemImage: "folder.badge.plus")
+                            }
+
+                            Button {
+                                saveActiveDocument()
+                            } label: {
+                                Label("Save File", systemImage: "square.and.arrow.down")
+                            }
+                            .disabled(activeDocument == nil || activeDocument?.isDirty != true)
+
+                            Divider()
+
+                            Button {
+                                findVisible.toggle()
+                            } label: {
+                                Label("Find in File", systemImage: "magnifyingglass")
+                            }
+
+                            Button {
+                                toolsTab = "Search"
+                                showingTools = true
+                            } label: {
+                                Label("Search Project", systemImage: "text.magnifyingglass")
+                            }
+
+                            Button {
+                                toolsTab = "Files"
+                                showingTools = true
+                            } label: {
+                                Label("Workspace Tools", systemImage: "wrench.and.screwdriver")
+                            }
+
+                            Button {
+                                showingGitHub = true
+                            } label: {
+                                Label("GitHub", systemImage: "arrow.triangle.branch")
+                            }
+
+                            Button {
+                                showingAssistant = true
+                            } label: {
+                                Label("Assistant", systemImage: "bubble.left.and.bubble.right")
+                            }
+
+                            Divider()
+
+                            Button {
+                                showingInspector = true
+                            } label: {
+                                Label("Inspector", systemImage: "sidebar.right")
+                            }
+
+                            Button {
+                                splitEditor = false
+                                secondDocumentID = nil
+                            } label: {
+                                Label("Close Split Editor", systemImage: "rectangle.split.2x1")
+                            }
+                            .disabled(!splitEditor)
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                        .accessibilityLabel("More workspace actions")
+                    }
+
+                    ToolbarItemGroup(placement: .bottomBar) {
+                        Button {
+                            showingConsole = true
+                        } label: {
+                            Label("Console", systemImage: "terminal")
+                        }
+
+                        Button {
+                            toolsTab = "Files"
+                            showingTools = true
+                        } label: {
+                            Label("Tools", systemImage: "wrench.and.screwdriver")
+                        }
+
+                        Button {
+                            showingInspector = true
+                        } label: {
+                            Label("Inspector", systemImage: "sidebar.right")
+                        }
+                    }
+                }
+            }
+            .onAppear {
+                if !attemptedBuildLogRecovery {
+                    attemptedBuildLogRecovery = true
+                    recoverPreviousBuildLog(automaticallyPresent: true)
+                }
+                discoverCompilerEngineIfNeeded()
+                discoverBundledRuntimeIfNeeded()
+            }
+            .onChange(of: horizontalSizeClass) { newSizeClass in
+                if newSizeClass == .compact {
+                    splitEditor = false
+                }
+            }
+            .fileImporter(
+                isPresented: $showingProjectImporter,
+                allowedContentTypes: [.folder],
+                allowsMultipleSelection: false
+            ) { result in
+                importProject(result)
+            }
+            .fileImporter(
+                isPresented: $showingToolchainImporter,
+                allowedContentTypes: [.folder],
+                allowsMultipleSelection: false
+            ) { result in
+                importToolchain(result)
+            }
+            .sheet(isPresented: $showingNavigator) {
+                NavigationStack {
+                    navigatorPanel
+                        .navigationTitle("Project Files")
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { showingNavigator = false }
+                            }
+                        }
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $showingInspector) {
+                NavigationStack {
+                    inspectorPanel
+                        .navigationTitle("Inspector")
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { showingInspector = false }
+                            }
+                        }
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $showingConsole) {
+                NavigationStack {
+                    consolePanel
+                        .navigationTitle("Console")
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { showingConsole = false }
+                            }
+                        }
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $showingTools) { workspaceToolsSheet }
+            .sheet(isPresented: $showingGitHub) { githubSheet }
+            .sheet(isPresented: $showingAssistant) { assistantSheet }
+            .sheet(isPresented: $showingPreviousBuildLog) {
+                NavigationStack {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let previousBuildLog {
+                            Text(previousBuildLog.summary)
+                                .font(.headline)
+                            ShareLink(item: previousBuildLog.reportURL) {
+                                Label("Share Build Log", systemImage: "square.and.arrow.up")
+                            }
+                            ScrollView {
+                                Text(previousBuildLog.preview)
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+                    .padding()
+                    .navigationTitle("Previous Build Log")
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showingPreviousBuildLog = false }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var compactWorkspace: some View {
+        VStack(spacing: 0) {
+            editorTabs
+            Divider()
+            editorSurface
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Color(uiColor: .systemBackground))
+    }
+
+    private var regularWorkspace: some View {
         VStack(spacing: 0) {
             topToolbar
             Divider()
@@ -106,58 +349,6 @@ private struct MobileIDEView: View {
 
             Divider()
             statusBar
-        }
-        .background(Color(uiColor: .systemBackground))
-        .onAppear {
-            if !attemptedBuildLogRecovery {
-                attemptedBuildLogRecovery = true
-                recoverPreviousBuildLog(automaticallyPresent: true)
-            }
-            discoverCompilerEngineIfNeeded()
-            discoverBundledRuntimeIfNeeded()
-        }
-        .fileImporter(
-            isPresented: $showingProjectImporter,
-            allowedContentTypes: [.folder],
-            allowsMultipleSelection: false
-        ) { result in
-            importProject(result)
-        }
-        .fileImporter(
-            isPresented: $showingToolchainImporter,
-            allowedContentTypes: [.folder],
-            allowsMultipleSelection: false
-        ) { result in
-            importToolchain(result)
-        }
-        .sheet(isPresented: $showingTools) { workspaceToolsSheet }
-        .sheet(isPresented: $showingGitHub) { githubSheet }
-        .sheet(isPresented: $showingAssistant) { assistantSheet }
-        .sheet(isPresented: $showingPreviousBuildLog) {
-            NavigationStack {
-                VStack(alignment: .leading, spacing: 12) {
-                    if let previousBuildLog {
-                        Text(previousBuildLog.summary)
-                            .font(.headline)
-                        ShareLink(item: previousBuildLog.reportURL) {
-                            Label("Share Build Log", systemImage: "square.and.arrow.up")
-                        }
-                        ScrollView {
-                            Text(previousBuildLog.preview)
-                                .font(.system(size: 12, design: .monospaced))
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                }
-                .padding()
-                .navigationTitle("Previous Build Log")
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { showingPreviousBuildLog = false }
-                    }
-                }
-            }
         }
     }
 
@@ -365,6 +556,9 @@ private struct MobileIDEView: View {
                             Button {
                                 if !entry.isDirectory {
                                     openFile(entry)
+                                    if isCompactLayout {
+                                        showingNavigator = false
+                                    }
                                 }
                             } label: {
                                 HStack(spacing: 6) {
