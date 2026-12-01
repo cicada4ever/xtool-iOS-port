@@ -345,7 +345,7 @@ final class IDEGitHubClient: ObservableObject {
             .union(baseline.keys)
             // Snapshot sync intentionally leaves very large tracked blobs alone. This keeps
             // repository backups/artifacts local without forcing GitHub's base64 blob API
-            // through the iPad process. Existing local copies are preserved.
+            // through the XTool app process. Existing local copies are preserved.
             .filter { !oversizedPaths.contains($0) }
             .filter { remote[$0]?.sha != baseline[$0]?.sha }
             .sorted()
@@ -539,7 +539,7 @@ struct IDEGitHubView: View {
 
     private var bannerSubtitle: String {
         if tab == "Projects" {
-            return projectRoot.map { "Current: \($0.lastPathComponent)" } ?? "Manage projects saved on this iPad"
+            return projectRoot.map { "Current: \($0.lastPathComponent)" } ?? "Manage projects saved on this device"
         }
         return client.account.isEmpty
             ? "Import public projects without signing in"
@@ -549,7 +549,7 @@ struct IDEGitHubView: View {
     @ViewBuilder
     private var repositorySection: some View {
         Section {
-            Label("Bring a project to your iPad", systemImage: "arrow.down.doc")
+            Label("Import a project from GitHub", systemImage: "arrow.down.doc")
                 .font(.headline)
             TextField("Repository URL or owner/repository", text: $repository)
                 .textInputAutocapitalization(.never)
@@ -643,7 +643,7 @@ struct IDEGitHubView: View {
             .buttonStyle(.borderedProminent)
             .disabled(client.busy || personalToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } footer: {
-            Text("Saved on this iPad in Keychain. Private organization repositories may require organization approval.")
+            Text("Saved on this device in Keychain. Private organization repositories may require organization approval.")
         }
 
         Section("Other options") {
