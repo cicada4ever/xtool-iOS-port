@@ -20,7 +20,7 @@ This repository is no longer just the upstream desktop xtool project. Its main f
 | Unsigned `.app` + `.ipa` packaging | Implemented |
 | Persistent build logs / interrupted-build recovery | Implemented |
 | Module cache | Implemented |
-| GitHub repository import / pull | Implemented as snapshot-based sync, not a full Git client |
+| GitHub repository browser / branch import / pull / commit push | Implemented through the GitHub API; project working files stay local, but there is no local `.git` object database |
 | ChatGPT / Codex assistant UI | Implemented as a client for a separately hosted Codex app-server |
 | On-device code signing / provisioning | **Not performed by the mobile build pipeline** |
 | Arbitrary `Package.swift` evaluation and dependency fetching | **Not yet available on-device** |
@@ -138,7 +138,7 @@ XTool Mobile includes more than the compiler pipeline. The current workspace con
 - Snapshot-based pulls that preserve local edits when possible and stop on detected local/remote conflicts.
 - A ChatGPT/Codex assistant panel that can review selected project files and propose changes for local approval.
 
-The GitHub integration is **not a full Git client**: it does not push, merge branches, resolve submodules, or materialize Git LFS content.
+The GitHub integration is **not a full local Git implementation**. XTool stores the complete supported working-tree snapshot and sync baseline inside the app, then uses GitHub's Git database API for pulls and commits. It does not keep a local `.git` object database, provide offline commit history or merges, resolve submodules, or materialize Git LFS content. Imports remain limited to 2,000 regular files and 200 MB total (20 MB per file).
 
 The assistant also does **not** embed Codex inside the mobile app. It speaks the Codex app-server protocol to a separately running trusted host. Proposed edits are reviewed and applied locally by XTool Mobile.
 
@@ -215,6 +215,12 @@ bash scripts/test-mobile-project.sh
 ```
 
 These checks cover build graph behavior, packaging, linker/runtime discovery, failure handling, path relocation, and project preparation logic. They do **not** replace real device validation of SwiftUI/UIKit compilation, authentication flows, external signing, installation, and launch.
+
+## Codemagic IPA builds
+
+The repository includes a root-level `codemagic.yaml` workflow named **XTool Mobile — Unsigned iOS IPA**. It runs the existing host-side one-shot build on a Codemagic macOS Apple-silicon machine and publishes `.build/XToolMobileApp-unsigned.ipa` plus the build log as artifacts. It does not sign or provision the IPA.
+
+The workflow intentionally has **no automatic trigger events**. In Codemagic, connect this repository, select the `main` branch, scan for `codemagic.yaml`, then use **Start new build** and choose `xtool-mobile-unsigned-ipa`. Adding this file does not start a build by itself.
 
 ## GitHub Actions
 
