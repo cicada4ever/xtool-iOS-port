@@ -216,8 +216,13 @@ private struct MobileIDEView: View {
                 discoverCompilerEngineIfNeeded()
                 discoverBundledRuntimeIfNeeded()
             }
-            .onChange(of: horizontalSizeClass) { newSizeClass in
-                if newSizeClass == .compact {
+            .onChange(of: horizontalSizeClass) { _ in
+                if isCompactLayout {
+                    splitEditor = false
+                }
+            }
+            .onChange(of: verticalSizeClass) { _ in
+                if isCompactLayout {
                     splitEditor = false
                 }
             }
@@ -599,7 +604,7 @@ private struct MobileIDEView: View {
         HStack(spacing: 0) {
             if documents.isEmpty {
                 Text("No Editor")
-                    .font(.system(size: 12))
+                    .font(isCompactLayout ? .subheadline : .system(size: 12))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 14)
             } else {
@@ -622,26 +627,26 @@ private struct MobileIDEView: View {
                                         closeDocument(document.id)
                                     } label: {
                                         Image(systemName: "xmark")
-                                            .font(.system(size: 8, weight: .bold))
-                                            .frame(width: 16, height: 16)
+                                            .font(.system(size: isCompactLayout ? 11 : 8, weight: .bold))
+                                            .frame(width: isCompactLayout ? 44 : 16, height: isCompactLayout ? 44 : 16)
                                     }
                                     .buttonStyle(.plain)
                                 }
                                 .padding(.horizontal, 10)
-                                .frame(height: 35)
+                                .frame(height: isCompactLayout ? 44 : 35)
                                 .background(activeDocumentID == document.id ? Color(uiColor: .secondarySystemBackground) : Color.clear)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             Divider()
-                                .frame(height: 35)
+                                .frame(height: isCompactLayout ? 44 : 35)
                         }
                     }
                 }
             }
             Spacer(minLength: 0)
         }
-        .frame(height: 35)
+        .frame(height: isCompactLayout ? 44 : 35)
         .background(Color(uiColor: .tertiarySystemBackground))
     }
 
