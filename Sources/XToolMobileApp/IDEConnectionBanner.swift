@@ -8,6 +8,7 @@ struct IDEConnectionBanner: View {
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: symbol).font(.title2).foregroundStyle(.cyan)
+                .accessibilityHidden(true)
                 .frame(width: 48, height: 48)
                 .background(Color.cyan.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
             VStack(alignment: .leading, spacing: 4) {
