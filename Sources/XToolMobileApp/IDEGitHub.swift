@@ -903,6 +903,9 @@ struct IDEGitHubView: View {
                         Text(value).tag(value)
                     }
                 }
+                .onChange(of: client.selectedBranch) { value in
+                    branch = value
+                }
                 Button {
                     branch = client.selectedBranch
                     importRepository()
@@ -976,7 +979,7 @@ struct IDEGitHubView: View {
         Section {
             Label("Connect with a personal access token", systemImage: "key.fill")
                 .font(.headline)
-            Text("1. Create a fine-grained token on GitHub. Select your repositories and set Contents to Read-only.")
+            Text("1. Create a fine-grained token on GitHub. Select your repositories and set Contents to Read and write so XTool can pull and push commits.")
             Link(
                 "Create token on GitHub",
                 destination: URL(string: "https://github.com/settings/personal-access-tokens/new")!
@@ -1037,8 +1040,7 @@ struct IDEGitHubView: View {
             try prepareMutation()
             let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                 .appendingPathComponent("Projects/GitHub-\(UUID().uuidString.prefix(8))", isDirectory: true)
-            let selected = client.selectedBranch.isEmpty ? branch : client.selectedBranch
-            client.perform(repository: repository, branch: selected, root: root) { url in
+            client.perform(repository: repository, branch: branch, root: root) { url in
                 onOpen(url)
             }
         } catch {
