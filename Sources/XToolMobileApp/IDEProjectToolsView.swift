@@ -3,6 +3,9 @@ import UniformTypeIdentifiers
 import UIKit
 import XToolMobileCore
 
+/// Custom splitter retained for the three-pane IDE: NavigationSplitView can
+/// manage sidebar/detail columns, but it doesn't supply this independently
+/// resizable bottom console pane alongside the file navigator and inspector.
 struct IDEResizeHandle: View {
     @Binding var size: CGFloat
     var vertical = true
