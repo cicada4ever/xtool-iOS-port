@@ -196,9 +196,24 @@ final class IDEGitHubClient: ObservableObject {
         defer { loadingRepositories = false }
 
         do {
-            let values = try await apiArray("user/repos?per_page=100&sort=updated&direction=desc")
+            // Request every repository relationship and both visibility levels.
+            // Fetch every page so accounts with more than 100 repos are complete.
+            var values: [[String: Any]] = []
+            let pageSize = 100
+            for page in 1...100 {
+                let pageValues = try await apiArray(
+                    "user/repos?visibility=all&affiliation=owner,collaborator,organization_member&per_page=\\(pageSize)&page=\\(page)&sort=updated&direction=desc"
+                )
+                values.append(contentsOf: pageValues)
+                if pageValues.count < pageSize {
+                    break
+                }
+            }
+
+            var seen = Set<String>()
             repositories = values.compactMap { item in
-                guard let fullName = item["full_name"] as? String else { return nil }
+                guard let fullName = item["full_name"] as? String,
+                      seen.insert(fullName.lowercased()).inserted else { return nil }
                 return Repository(
                     fullName: fullName,
                     description: item["description"] as? String ?? "",
@@ -531,6 +546,17 @@ struct IDEGitHubView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
 
+                    if !client.repositories.isEmpty &&
+                       !client.repositories.contains(where: \\.isPrivate) {
+                        Label(
+                            "No private repositories are visible to this token. Check its repository access on GitHub.",
+                            systemImage: "lock"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+
                     if client.repositories.isEmpty {
                         Text(client.loadingRepositories ? "Loading repositories…" : "No repositories loaded. Tap Refresh.")
                             .font(.caption)
@@ -637,7 +663,7 @@ struct IDEGitHubView: View {
                         .buttonStyle(.bordered)
                         .disabled(client.busy || personalToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
-                        Text("Use a fine-grained token with repository Contents read access. Your token is stored in iOS Keychain.")
+                        Text("For private repositories, create a fine-grained token with All repositories selected and Contents: Read access (Metadata: Read is also required). Alternatively, use a classic token with the repo scope. Organization owners may need to approve access. Your token is stored in iOS Keychain.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
