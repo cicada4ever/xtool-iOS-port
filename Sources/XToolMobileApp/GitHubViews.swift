@@ -224,7 +224,10 @@ struct IDEGitHubView: View {
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: 40)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(
+                Color(uiColor: .secondarySystemGroupedBackground),
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
@@ -557,7 +560,10 @@ private struct GitHubAccountSheet: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Connect your GitHub account")
                             .font(.headline)
-                        Text("Use a fine-grained personal access token with repository Contents read access. Your token is stored in the iOS Keychain.")
+                        Text(
+                            "Use a fine-grained personal access token with repository Contents " +
+                            "read access. Your token is stored in the iOS Keychain."
+                        )
                             .font(.footnote)
                             .foregroundStyle(.secondary)
 
