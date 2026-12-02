@@ -1,6 +1,17 @@
 import SwiftUI
 import UIKit
 
+private struct PreviewGlassButtonModifier: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.buttonStyle(.glass)
+        } else {
+            content.buttonStyle(.bordered)
+        }
+    }
+}
+
 /// A separate workspace for inspecting an application's SwiftUI interface.
 /// It deliberately does not call the IPA build pipeline.
 struct PreviewCanvasView: View {
@@ -35,6 +46,8 @@ struct PreviewCanvasView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color(uiColor: .systemBackground))
+        .animation(.easeInOut(duration: 0.2), value: appearance)
+        .animation(.easeInOut(duration: 0.2), value: orientation)
         .fullScreenCover(isPresented: $isShowingFullScreen) {
             PreviewCanvasFullScreenView(
                 appearance: $appearance,
@@ -125,7 +138,7 @@ private struct PreviewCanvasControls: View {
                 Image(systemName: appearance.symbolName)
                     .frame(width: 31, height: 31)
             }
-            .buttonStyle(.bordered)
+            .modifier(PreviewGlassButtonModifier())
             .controlSize(.small)
             .accessibilityLabel("Preview appearance: \(appearance.title)")
             .accessibilityHint("Cycles between System, Light, and Dark.")
@@ -142,7 +155,7 @@ private struct PreviewCanvasControls: View {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .frame(width: 31, height: 31)
                 }
-                .buttonStyle(.bordered)
+                .modifier(PreviewGlassButtonModifier())
                 .controlSize(.small)
                 .accessibilityLabel("Show preview full screen")
             }
@@ -156,7 +169,7 @@ private struct PreviewCanvasControls: View {
             Image(systemName: selection.symbolName)
                 .frame(width: 31, height: 31)
         }
-        .buttonStyle(.bordered)
+        .modifier(PreviewGlassButtonModifier())
         .controlSize(.small)
         .tint(orientation == selection ? Color.accentColor : Color.secondary)
         .accessibilityLabel("\(selection.title) preview")
@@ -252,7 +265,7 @@ private struct PreviewCanvasFullScreenView: View {
                     Image(systemName: "xmark")
                         .frame(width: 31, height: 31)
                 }
-                .buttonStyle(.bordered)
+                .modifier(PreviewGlassButtonModifier())
                 .controlSize(.small)
                 .accessibilityLabel("Close full-screen preview")
 
