@@ -63,6 +63,8 @@ final class IDEGitHubClient: ObservableObject {
     @Published var selectedBranch = ""
     @Published var loadingRepositories = false
     @Published var loadingBranches = false
+    @Published private(set) var downloadTotal = 0
+    @Published private(set) var downloadCompleted = 0
 
     struct Baseline: Codable, Hashable {
         let sha: String
@@ -380,6 +382,9 @@ final class IDEGitHubClient: ObservableObject {
             .filter { !oversizedPaths.contains($0) }
             .filter { remote[$0]?.sha != baseline[$0]?.sha }
             .sorted()
+        downloadTotal = changed.count
+        downloadCompleted = 0
+        status = changed.isEmpty ? "Project is already up to date." : "Downloading sources…"
         let fm = FileManager.default
 
         func currentHash(_ path: String) throws -> String? {
@@ -402,9 +407,9 @@ final class IDEGitHubClient: ObservableObject {
         var next = baseline
         for (index, path) in changed.enumerated() {
             try Task.checkCancellation()
-            status = "Downloading \(index + 1)/\(changed.count): \(path)"
             guard let entry = remote[path] else {
                 next.removeValue(forKey: path)
+                downloadCompleted = index + 1
                 continue
             }
             let blob = try await api(prefix + "/git/blobs/" + component(entry.sha))
@@ -418,6 +423,7 @@ final class IDEGitHubClient: ObservableObject {
             try fm.createDirectory(at: staged.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: staged)
             next[path] = Baseline(sha: entry.sha, hash: Self.hash(data))
+            downloadCompleted = index + 1
         }
 
         for path in changed {
@@ -473,6 +479,9 @@ final class IDEGitHubClient: ObservableObject {
         guard !busy else { return }
         busy = true
         lastError = ""
+        downloadTotal = 0
+        downloadCompleted = 0
+        status = "Preparing GitHub import…"
         operation = Task {
             defer { busy = false }
             do {
@@ -690,7 +699,22 @@ struct IDEGitHubView: View {
 
             Section("Status") {
                 if client.busy {
-                    ProgressView(client.status)
+                    VStack(alignment: .leading, spacing: 8) {
+                        if client.downloadTotal > 0 {
+                            ProgressView(
+                                value: Double(client.downloadCompleted),
+                                total: Double(client.downloadTotal)
+                            )
+                            Text("\(client.downloadCompleted) of \(client.downloadTotal) sources")
+                                .font(.footnote.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ProgressView()
+                            Text(client.status)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                     Button("Cancel import") {
                         client.cancel()
                     }
