@@ -57,6 +57,13 @@ final class IDEGitHubClient: ObservableObject {
     private var token = IDESecretStore.read("github")
     private var operation: Task<Void, Never>?
 
+    @Published var repositories: [Repository] = []
+    @Published var branches: [String] = []
+    @Published var selectedRepository = ""
+    @Published var selectedBranch = ""
+    @Published var loadingRepositories = false
+    @Published var loadingBranches = false
+
     struct Baseline: Codable, Hashable {
         let sha: String
         let hash: String
@@ -67,6 +74,15 @@ final class IDEGitHubClient: ObservableObject {
         let branch: String
         let commit: String
         let files: [String: Baseline]
+    }
+
+    struct Repository: Identifiable, Hashable {
+        let fullName: String
+        let description: String
+        let isPrivate: Bool
+        let defaultBranch: String
+
+        var id: String { fullName }
     }
 
     static func checkout(in root: URL) -> Checkout? {
@@ -113,6 +129,30 @@ final class IDEGitHubClient: ObservableObject {
         return object
     }
 
+    private func apiArray(_ path: String) async throws -> [[String: Any]] {
+        var request = URLRequest(url: try apiURL(path))
+        request.timeoutInterval = 45
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        if !token.isEmpty {
+            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            let http = response as? HTTPURLResponse
+            throw MobileProjectBuildError.invalid(
+                MobileConnectionSettings.githubFailure(
+                    status: http?.statusCode ?? 0,
+                    rateLimited: http?.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0"
+                )
+            )
+        }
+        guard let values = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            throw MobileProjectBuildError.invalid("Unexpected GitHub repository list response")
+        }
+        return values
+    }
+
     func useToken(_ value: String) async throws {
         let previous = token
         let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -138,6 +178,71 @@ final class IDEGitHubClient: ObservableObject {
     }
 
     func restoreAccount() async {
+    func loadRepositories() async {
+        guard !account.isEmpty else {
+            repositories = []
+            status = "Connect your GitHub account to browse its repositories."
+            return
+        }
+        loadingRepositories = true
+        lastError = ""
+        status = "Loading your repositories…"
+        defer { loadingRepositories = false }
+
+        do {
+            let values = try await apiArray("user/repos?per_page=100&sort=updated&direction=desc")
+            repositories = values.compactMap { item in
+                guard let fullName = item["full_name"] as? String else { return nil }
+                return Repository(
+                    fullName: fullName,
+                    description: item["description"] as? String ?? "",
+                    isPrivate: item["private"] as? Bool ?? false,
+                    defaultBranch: item["default_branch"] as? String ?? "main"
+                )
+            }
+            if !selectedRepository.isEmpty,
+               !repositories.contains(where: { $0.fullName == selectedRepository }) {
+                selectedRepository = ""
+                selectedBranch = ""
+                branches = []
+            }
+            status = "Loaded \(repositories.count) repositories."
+        } catch {
+            lastError = String(describing: error)
+            status = "Could not load your repositories."
+        }
+    }
+
+    func selectRepository(_ fullName: String, defaultBranch: String) async {
+        selectedRepository = fullName
+        selectedBranch = defaultBranch
+        branches = []
+        loadingBranches = true
+        lastError = ""
+        status = "Loading branches for \(fullName)…"
+        defer { loadingBranches = false }
+
+        let parts = fullName.split(separator: "/")
+        guard parts.count == 2 else {
+            lastError = "Invalid repository name."
+            return
+        }
+
+        do {
+            let values = try await apiArray(
+                "repos/\(component(String(parts[0])))/\(component(String(parts[1])))/branches?per_page=100"
+            )
+            branches = values.compactMap { $0["name"] as? String }.sorted()
+            if !branches.contains(selectedBranch) {
+                selectedBranch = branches.first ?? defaultBranch
+            }
+            status = "Selected \(fullName). Choose a branch to import."
+        } catch {
+            lastError = String(describing: error)
+            status = "Could not load repository branches."
+        }
+    }
+
         guard !restored, !busy else { return }
         restored = true
         guard !token.isEmpty else { return }
@@ -171,6 +276,10 @@ final class IDEGitHubClient: ObservableObject {
             try IDESecretStore.save("", account: "github")
             token = ""
             account = ""
+            repositories = []
+            branches = []
+            selectedRepository = ""
+            selectedBranch = ""
             status = "Signed out"
         } catch {
             lastError = String(describing: error)
@@ -371,6 +480,7 @@ struct IDEGitHubView: View {
     @State private var branch = ""
     @State private var personalToken = ""
     @State private var showingAccountOptions = false
+    @State private var repositorySearch = ""
 
     var body: some View {
         Form {
@@ -396,6 +506,111 @@ struct IDEGitHubView: View {
                     .foregroundStyle(.secondary)
             }
 
+
+            if !client.account.isEmpty {
+                Section("Your repositories") {
+                    HStack {
+                        Label("@\(client.account)", systemImage: "checkmark.seal.fill")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.green)
+                        Spacer()
+                        Button {
+                            Task { await client.loadRepositories() }
+                        } label: {
+                            if client.loadingRepositories {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Label("Refresh", systemImage: "arrow.clockwise")
+                            }
+                        }
+                        .disabled(client.loadingRepositories || client.busy)
+                    }
+
+                    TextField("Filter repositories", text: $repositorySearch)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+
+                    if client.repositories.isEmpty {
+                        Text(client.loadingRepositories ? "Loading repositories…" : "No repositories loaded. Tap Refresh.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(client.repositories.filter {
+                            repositorySearch.isEmpty ||
+                            $0.fullName.localizedCaseInsensitiveContains(repositorySearch) ||
+                            $0.description.localizedCaseInsensitiveContains(repositorySearch)
+                        }) { item in
+                            Button {
+                                repository = item.fullName
+                                branch = item.defaultBranch
+                                Task {
+                                    await client.selectRepository(
+                                        item.fullName,
+                                        defaultBranch: item.defaultBranch
+                                    )
+                                }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: item.isPrivate ? "lock.fill" : "globe")
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 22)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(item.fullName)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.primary)
+                                        if !item.description.isEmpty {
+                                            Text(item.description)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(2)
+                                        }
+                                        Text(item.isPrivate ? "Private" : "Public")
+                                            .font(.caption2)
+                                            .foregroundStyle(.tertiary)
+                                    }
+                                    Spacer(minLength: 4)
+                                    if client.selectedRepository == item.fullName {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(.tint)
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    if !client.selectedRepository.isEmpty {
+                        if client.loadingBranches {
+                            ProgressView("Loading branches…")
+                                .font(.caption)
+                        } else if !client.branches.isEmpty {
+                            Picker("Branch", selection: $client.selectedBranch) {
+                                ForEach(client.branches, id: \.self) { value in
+                                    Text(value).tag(value)
+                                }
+                            }
+                        }
+
+                        Button {
+                            repository = client.selectedRepository
+                            branch = client.selectedBranch
+                            importRepository()
+                        } label: {
+                            Label("Import selected repository", systemImage: "arrow.down.circle.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(
+                            client.busy ||
+                            client.loadingBranches ||
+                            client.selectedBranch.isEmpty
+                        )
+                    }
+                }
+            }
+
             Section {
                 DisclosureGroup("Private repositories and account access", isExpanded: $showingAccountOptions) {
                     if !client.account.isEmpty {
@@ -415,6 +630,7 @@ struct IDEGitHubView: View {
                                 await client.connectToken(personalToken)
                                 if client.lastError.isEmpty {
                                     personalToken = ""
+                                    await client.loadRepositories()
                                 }
                             }
                         }
@@ -455,6 +671,9 @@ struct IDEGitHubView: View {
         .navigationTitle("GitHub")
         .task {
             await client.restoreAccount()
+            if !client.account.isEmpty {
+                await client.loadRepositories()
+            }
         }
     }
 
