@@ -367,9 +367,13 @@ struct IDEGitHubView: View {
                 repository = item.fullName
                 branch = item.defaultBranch
             }
+            client.selectRepositoryImmediately(
+                item.fullName,
+                defaultBranch: item.defaultBranch
+            )
             Task {
-                await client.selectRepository(
-                    item.fullName,
+                await client.loadBranches(
+                    for: item.fullName,
                     defaultBranch: item.defaultBranch
                 )
             }
