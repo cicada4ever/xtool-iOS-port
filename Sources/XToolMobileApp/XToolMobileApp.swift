@@ -69,10 +69,14 @@ private struct IPABuilderView: View {
 
     @StateObject private var githubClient = IDEGitHubClient()
 
+    private var selectedProject: MobileProject? {
+        project ?? githubClient.importedProjectURL.map { MobileProject(root: $0) }
+    }
+
     private var hasBuildManifest: Bool {
-        guard let project else { return false }
+        guard let selectedProject else { return false }
         return FileManager.default.fileExists(
-            atPath: project.root.appendingPathComponent(MobileAppManifest.filename).path
+            atPath: selectedProject.root.appendingPathComponent(MobileAppManifest.filename).path
         )
     }
 
@@ -261,7 +265,7 @@ private struct IPABuilderView: View {
                     showingGitHubImporter = true
                 } label: {
                     Label(
-                        project == nil ? "Choose from GitHub…" : "Change GitHub Project…",
+                        selectedProject == nil ? "Choose from GitHub…" : "Change GitHub Project…",
                         systemImage: "chevron.left.forwardslash.chevron.right"
                     )
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -272,7 +276,7 @@ private struct IPABuilderView: View {
                     showingProjectImporter = true
                 } label: {
                     Label(
-                        project == nil ? "Choose Project…" : "Change Project…",
+                        selectedProject == nil ? "Choose Project…" : "Change Project…",
                         systemImage: "folder"
                     )
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -280,7 +284,7 @@ private struct IPABuilderView: View {
                 .disabled(isBuildingProject)
             }
 
-            if let project {
+            if let project = selectedProject {
                 LabeledContent("Selected") {
                     Text(project.name)
                         .lineLimit(1)
@@ -667,8 +671,8 @@ private struct IPABuilderView: View {
 
     private func buildProjectIPA() {
         guard !isBuildingProject else { return }
-        guard let project else {
-            appendLog("Choose a project before building.")
+        guard let project = selectedProject else {
+            appendLog("Choose and import a project before building.")
             return
         }
         guard hasBuildManifest else {
