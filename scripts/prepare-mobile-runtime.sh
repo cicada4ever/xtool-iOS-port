@@ -7,7 +7,7 @@ TOOLCHAIN="$DEVELOPER/Toolchains/XcodeDefault.xctoolchain"
 OUT_ROOT="${1:-$PWD/.build/XToolMobileRuntime}"
 OUT_DEVELOPER="$OUT_ROOT/Developer"
 ARCHIVE="$OUT_ROOT.tar"
-RUNTIME_REV="swift-sdk-v7-validated-swift-shims-pax-bsdtar-v3"
+RUNTIME_REV="swift-sdk-v8-xcrun-resolved-swift-shims-pax-bsdtar-v4"
 REQUIRED_HOST_SWIFT="6.3.2"
 
 if [[ ! -d "$DEVELOPER/Platforms/iPhoneOS.platform" ]]; then
@@ -20,7 +20,14 @@ if [[ ! -d "$TOOLCHAIN/usr/lib/swift/iphoneos" ]]; then
   exit 1
 fi
 
-HOST_SWIFTC="${XTOOL_HOST_SWIFTC:-$(command -v swiftc 2>/dev/null || true)}"
+# Prefer the compiler selected by Xcode. On macOS, /usr/bin/swiftc is an
+# xcrun shim, not the real compiler directory; deriving sibling include paths
+# from it points outside the active Xcode toolchain.
+if [[ -n "${XTOOL_HOST_SWIFTC:-}" ]]; then
+  HOST_SWIFTC="$XTOOL_HOST_SWIFTC"
+else
+  HOST_SWIFTC="$(xcrun --find swiftc 2>/dev/null || command -v swiftc 2>/dev/null || true)"
+fi
 if [[ -z "$HOST_SWIFTC" || ! -x "$HOST_SWIFTC" ]]; then
   echo "error: host swiftc not found; the Darwin SDK must be bound to the Swift toolchain used to build XTool" >&2
   exit 1
@@ -44,8 +51,12 @@ fi
 # Xcode 26.5's SDK interfaces identify themselves as Apple Swift 6.3.2. The
 # matching xcross configuration is upstream Swift 6.3.2 plus these rebound
 # builtin headers, so keep the runtime and embedded frontend on that pair.
-HOST_SWIFTC_REAL="$(readlink -f "$HOST_SWIFTC" 2>/dev/null || printf '%s' "$HOST_SWIFTC")"
+HOST_SWIFTC_REAL="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$HOST_SWIFTC")"
 HOST_SWIFT_BIN="$(dirname "$HOST_SWIFTC_REAL")"
+echo "Host swiftc:        $HOST_SWIFTC"
+echo "Resolved host swiftc: $HOST_SWIFTC_REAL"
+echo "Host Swift include: $HOST_SWIFT_BIN/../include/swift/shims"
+echo "Host Swift lib:     $HOST_SWIFT_BIN/../lib/swift/shims"
 HOST_CLANG="${XTOOL_HOST_CLANG:-$HOST_SWIFT_BIN/clang}"
 if [[ ! -x "$HOST_CLANG" ]]; then
   echo "error: Swift-sibling clang not found at $HOST_CLANG" >&2
