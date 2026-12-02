@@ -84,8 +84,8 @@ class SwiftShimRepairTests(unittest.TestCase):
     def test_sdk_shims_can_repair_missing_bundled_toolchain_shims(self):
         sdk_shims = Path(self.temp.name) / "iPhoneOS.sdk" / "usr/lib/swift/shims"
         sdk_shims.mkdir(parents=True)
-        (sdk_shims / "Visibility.h").write_text("#define SWIFT_RUNTIME_STDLIB_API extern\\n")
-        (sdk_shims / "module.modulemap").write_text('module SwiftShims { header "Visibility.h" }\\n')
+        (sdk_shims / "Visibility.h").write_text("#define SWIFT_RUNTIME_STDLIB_API extern\n")
+        (sdk_shims / "module.modulemap").write_text('module SwiftShims { header "Visibility.h" }\n')
         (self.dest / "Visibility.h").write_bytes(b"NULLcanary\\0")
         self.assertEqual(repair.repair(self.dest, [sdk_shims]), 1)
         self.assertEqual(
