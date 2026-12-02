@@ -48,6 +48,38 @@ An interrupted build may also mean the app was closed manually. System crash
 and Jetsam reports remain separate. This change does not fix the underlying
 compiler crash or require rebuilding the embedded compiler engine.
 
+## Automatic manifest generation
+
+When a project is imported from GitHub or Files without xtool-mobile.json,
+XTool scans its Swift source tree and attempts to create a starter manifest.
+It does not run project code or evaluate Package.swift.
+
+Automatic creation succeeds when XTool finds one unambiguous app entry point:
+
+- A Swift file containing an @main or @UIApplicationMain app declaration; or
+- A conventional main.swift file containing top-level entry-point code.
+
+The generated manifest includes the discovered Swift source files, a single
+executable target, detected imports from a supported list of Apple frameworks,
+the project name, an inferred target name, and iOS 16.0 as the default minimum
+deployment target. @main targets are marked for library parsing; main.swift
+targets retain top-level entry-point semantics.
+
+The generated bundle identifier uses the com.example namespace as a placeholder.
+Review it in **Project → Edit configuration** before distributing the app.
+When a repository contains multiple app entry points, XTool asks you to select one.
+If no app entry point or Swift source is found, add the app entry point or the
+required sources before completing setup.
+
+This generator intentionally creates a simple, single-target starting point.
+It does not infer target dependency graphs, external SwiftPM dependencies,
+native build-tool outputs, app extensions, custom resource compilation, asset
+catalogs, storyboards, XIBs, or Metal shader compilation. A detected Package.swift
+is informational only; dependency resolution and package plugins/macros still
+require the documented host preparation workflow. Projects needing those features
+must use host preparation or edit the generated manifest and provide the required
+prepared inputs.
+
 ## A mobile project
 
 Open a folder containing `xtool-mobile.json`. Source paths are relative to that
