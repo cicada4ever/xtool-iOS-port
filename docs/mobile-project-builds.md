@@ -68,8 +68,10 @@ targets retain top-level entry-point semantics.
 The generated bundle identifier uses the com.example namespace as a placeholder.
 Review it in **Project → Edit configuration** before distributing the app.
 When a repository contains multiple app entry points, XTool asks you to select one.
-If no app entry point or Swift source is found, add the app entry point or the
-required sources before completing setup.
+If scanning finds Swift files but cannot recognize an entry point, choose the
+source file containing your app's @main declaration and complete the highlighted
+target fields. That manual choice is treated as a library-parsed app entry point.
+If no Swift source files exist, add the app source files before completing setup.
 
 This generator intentionally creates a simple, single-target starting point.
 It does not infer target dependency graphs, external SwiftPM dependencies,
