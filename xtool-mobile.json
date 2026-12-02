@@ -28,7 +28,8 @@
     "Foundation",
     "Security",
     "SwiftUI",
-    "UIKit"
+    "UIKit",
+    "PhotosUI"
   ],
   "infoPlist": "XToolMobileInfo.plist",
   "shortVersion": "1.0.4",
