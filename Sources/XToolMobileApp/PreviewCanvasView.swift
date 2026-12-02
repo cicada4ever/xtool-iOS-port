@@ -221,7 +221,10 @@ private struct PreviewCanvasViewport: View {
                         .font(.headline)
                         .multilineTextAlignment(.center)
 
-                    Text("The canvas controls are ready. A separate SwiftUI rendering runtime is still required to execute and display your app here.")
+                    Text(
+                        "The canvas controls are ready. A separate SwiftUI rendering runtime " +
+                        "is still required to execute and display your app here."
+                    )
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
