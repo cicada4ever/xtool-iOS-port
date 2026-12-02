@@ -162,7 +162,10 @@ public enum MobileAppManifestGenerator {
         entryPoints.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
 
         let projectName = sanitizeName(standardizedRoot.lastPathComponent, fallback: "MyApp")
-        let bundleComponent = projectName.lowercased()
+        var bundleComponent = projectName.lowercased().replacingOccurrences(of: "_", with: "-")
+        if let first = bundleComponent.first, first.isNumber {
+            bundleComponent = "app-" + bundleComponent
+        }
         let bundleIdentifier = "com.example.\(bundleComponent)"
 
         return Discovery(
@@ -194,7 +197,8 @@ public enum MobileAppManifestGenerator {
             throw GenerationError.invalidEntryPoint(entryPointPath)
         }
 
-        let cleanAppName = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let requestedAppName = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanAppName = sanitizeName(requestedAppName, fallback: discovery.projectName)
         let cleanBundleIdentifier = bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanTargetName = sanitizeName(targetName, fallback: entryPoint.typeName)
         let cleanDeploymentTarget = deploymentTarget.trimmingCharacters(in: .whitespacesAndNewlines)
