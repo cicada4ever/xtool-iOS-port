@@ -202,7 +202,7 @@ final class IDEGitHubClient: ObservableObject {
             let pageSize = 100
             for page in 1...100 {
                 let pageValues = try await apiArray(
-                    "user/repos?visibility=all&affiliation=owner,collaborator,organization_member&per_page=\\(pageSize)&page=\\(page)&sort=updated&direction=desc"
+                    "user/repos?visibility=all&affiliation=owner,collaborator,organization_member&per_page=\(pageSize)&page=\(page)&sort=updated&direction=desc"
                 )
                 values.append(contentsOf: pageValues)
                 if pageValues.count < pageSize {
@@ -227,7 +227,8 @@ final class IDEGitHubClient: ObservableObject {
                 selectedBranch = ""
                 branches = []
             }
-            status = "Loaded \(repositories.count) repositories."
+            let privateCount = repositories.filter(\.isPrivate).count
+            status = "Loaded \(repositories.count) repositories (\(privateCount) private)."
         } catch {
             lastError = String(describing: error)
             status = "Could not load your repositories."
@@ -547,7 +548,7 @@ struct IDEGitHubView: View {
                         .autocorrectionDisabled()
 
                     if !client.repositories.isEmpty &&
-                       !client.repositories.contains(where: \\.isPrivate) {
+                       !client.repositories.contains(where: \.isPrivate) {
                         Label(
                             "No private repositories are visible to this token. Check its repository access on GitHub.",
                             systemImage: "lock"
