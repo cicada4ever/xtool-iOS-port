@@ -2,17 +2,20 @@
 
 XTool Mobile keeps IPA creation, project setup, and interface inspection in separate workspaces.
 
-## Build
+## Workspace flow
 
-1. Import a project from GitHub or Files.
-2. XTool checks for xtool-mobile.json. If it is missing, XTool tries to generate it from a single detected Swift app entry point.
-3. If the project has multiple possible app entry points or needs more information, choose **Complete project setup** and fill in the highlighted fields.
-4. Tap **Build IPA**.
-5. Export the unsigned IPA when the build finishes.
+XTool Mobile is organized as four guided tabs:
 
-The automatic generator detects Swift files, a conventional @main app entry point, common Apple framework imports, and the project name. It writes a single executable target and uses iOS 16.0 as the default deployment target. The suggested bundle identifier starts with com.example; review and replace it before distribution.
+1. **Project** — import a repository from GitHub or choose a folder from Files.
+2. **Appearance** — set the app name, version, and custom icon.
+3. **Preview** — inspect the preview workspace and its appearance/orientation controls.
+4. **Build** — check the on-device environment, build the unsigned IPA, inspect logs, and export the result.
 
-This is a starter build graph, not an Xcode project importer. It does not resolve SwiftPM dependencies, run package plugins/macros, compile asset catalogs or storyboards, or infer complex multi-target projects. Those projects still need host preparation or manual configuration.
+The Appearance, Preview, and Build tabs remain gated until a project is selected. The project screen is always available so a user can import or change a project.
+
+When a selected project does not contain `xtool-mobile.json`, XTool tries to generate it from one detected Swift app entry point. If the project is ambiguous or needs additional information, open **Complete project setup** and select the app entry point and build metadata. A generated manifest uses iOS 16.0 as its default deployment target and a `com.example` bundle identifier; replace that placeholder before distribution.
+
+The automatic generator detects Swift files, a conventional `@main` app entry point, common Apple framework imports, and the project name. It writes a single executable target. This is a starter build graph, not an Xcode project importer. It does not resolve SwiftPM dependencies, run package plugins/macros, compile asset catalogs or storyboards, or infer complex multi-target projects. Those projects still need host preparation or manual configuration.
 
 ## GitHub
 
