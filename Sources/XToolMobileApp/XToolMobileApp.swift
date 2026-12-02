@@ -415,14 +415,10 @@ private struct IPABuilderView: View {
                     .foregroundStyle(buildEnvironmentReady ? .green : .orange)
             }
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(buildEnvironmentReady ? "Build engine ready" : "Build engine")
-                    .font(.subheadline.weight(.semibold))
-                Text(buildEnvironmentMessage)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(buildEnvironmentReady ? "Ready" : buildEnvironmentMessage)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(buildEnvironmentReady ? .primary : .secondary)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .modifier(BuilderCardSurface())
