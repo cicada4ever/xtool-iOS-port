@@ -277,6 +277,5 @@ private struct PreviewCanvasFullScreenView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color(uiColor: .systemBackground))
-        .statusBarHidden()
     }
 }
