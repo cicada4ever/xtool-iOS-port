@@ -145,7 +145,7 @@ enum AppIconSelection {
         try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
 
         let staging = parent.appendingPathComponent(
-            ".XToolIcon-\\(UUID().uuidString)",
+            ".XToolIcon-\(UUID().uuidString)",
             isDirectory: true
         )
         try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -168,7 +168,7 @@ enum AppIconSelection {
         }
 
         let backup = parent.appendingPathComponent(
-            ".XToolIconBackup-\\(UUID().uuidString)",
+            ".XToolIconBackup-\(UUID().uuidString)",
             isDirectory: true
         )
         let hadPreviousAssets = fileManager.fileExists(atPath: directory.path)
