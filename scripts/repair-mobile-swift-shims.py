@@ -34,7 +34,15 @@ def repair(destination, sources):
         relative = target.relative_to(destination)
         source = next((root / relative for root in sources if usable(root / relative)), None)
         if source is None:
-            raise ValueError(f"Invalid Swift shim {target}; no valid matching-toolchain replacement")
+            searched = []
+            for root in sources:
+                visibility = "valid" if usable(root / "Visibility.h") else "missing/invalid"
+                module_map = "valid" if usable(root / "module.modulemap") else "missing/invalid"
+                searched.append(f"{root} (Visibility.h: {visibility}; module.modulemap: {module_map})")
+            raise ValueError(
+                f"Invalid Swift shim {target}; no valid matching-toolchain replacement. "
+                f"Searched: {'; '.join(searched)}"
+            )
         pending.append((target, source.read_bytes()))
     for target, data in pending:
         target.parent.mkdir(parents=True, exist_ok=True)
