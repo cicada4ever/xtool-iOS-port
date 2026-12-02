@@ -13,18 +13,6 @@ struct XToolMobileApp: App {
     }
 }
 
-private struct BuilderCardSurface: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                Color(uiColor: .secondarySystemGroupedBackground),
-                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-            )
-    }
-}
-
 private struct ProminentGlassButtonModifier: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -36,19 +24,11 @@ private struct ProminentGlassButtonModifier: ViewModifier {
     }
 }
 
-private struct GlassButtonModifier: ViewModifier {
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.buttonStyle(.glass)
-        } else {
-            content.buttonStyle(.bordered)
-        }
-    }
-}
-
 private struct IPABuilderView: View {
     @State private var project: MobileProject?
+    @State private var projectSourceIsGitHub = true
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var projectScopeURL: URL?
     @State private var toolchain: PreparedToolchain?
     @State private var compilerEngine: MobileCompilerEngine?
@@ -132,25 +112,18 @@ private struct IPABuilderView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    projectCard
-                    appDetailsCard
-                    appIconCard
-                    buildEnvironmentCard
-                    buildCard
-                    if latestIPA != nil {
-                        outputCard
-                    }
-                    logCard
+            Group {
+                if verticalSizeClass == .compact || horizontalSizeClass == .regular {
+                    landscapeLayout
+                } else {
+                    portraitLayout
                 }
-                .frame(maxWidth: 620)
-                .padding(16)
-                .frame(maxWidth: .infinity)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("IPA Builder")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(verticalSizeClass == .compact ? .inline : .large)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                buildActionBar
+            }
             .fileImporter(
                 isPresented: $showingProjectImporter,
                 allowedContentTypes: [.folder],
@@ -183,7 +156,7 @@ private struct IPABuilderView: View {
                         if let previousBuildLog {
                             ScrollView {
                                 Text(previousBuildLog.preview)
-                                    .font(.system(size: 12, design: .monospaced))
+                                    .font(.footnote.monospaced())
                                     .textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding()
@@ -195,6 +168,10 @@ private struct IPABuilderView: View {
                                     .foregroundStyle(.secondary)
                                 Text("No previous build log")
                                     .font(.headline)
+                                Text("A previous build report will appear here after a build.")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .padding()
@@ -229,101 +206,139 @@ private struct IPABuilderView: View {
         }
     }
 
-    private var projectCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionHeading("Project")
-
-            if let project {
-                HStack(spacing: 12) {
-                    Image(systemName: "shippingbox.fill")
-                        .font(.title2)
-                        .foregroundStyle(.tint)
-                        .frame(width: 44, height: 44)
-                        .background(
-                            Color.accentColor.opacity(0.12),
-                            in: RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        )
-
-                    Text(project.name)
-                        .font(.headline)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-
-                    Spacer(minLength: 0)
-                }
-
-                if !hasBuildManifest {
-                    Label("Configuration missing", systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
+    /// Portrait uses one native form with the primary action kept within thumb reach.
+    private var portraitLayout: some View {
+        Form {
+            projectSection
+            appDetailsSection
+            appIconSection
+            buildEnvironmentSection
+            if latestIPA != nil {
+                outputSection
             }
+            buildLogSection
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .frame(maxWidth: 720)
+        .frame(maxWidth: .infinity)
+    }
 
-            HStack(spacing: 10) {
+    /// Wide and landscape layouts place project details beside build status and output.
+    private var landscapeLayout: some View {
+        HStack(spacing: 0) {
+            Form {
+                projectSection
+                appDetailsSection
+            }
+            .frame(maxWidth: .infinity)
+
+            Form {
+                appIconSection
+                buildEnvironmentSection
+                if latestIPA != nil {
+                    outputSection
+                }
+                buildLogSection
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    private var projectSection: some View {
+        Section("Project") {
+            Picker("Source", selection: $projectSourceIsGitHub) {
+                Text("GitHub").tag(true)
+                Text("Files").tag(false)
+            }
+            .pickerStyle(.segmented)
+            .disabled(isBuildingProject || githubClient.busy)
+
+            if projectSourceIsGitHub {
                 Button {
                     showingGitHubImporter = true
                 } label: {
-                    Label("GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
-                        .frame(maxWidth: .infinity)
+                    Label(
+                        project == nil ? "Choose from GitHub…" : "Change GitHub Project…",
+                        systemImage: "chevron.left.forwardslash.chevron.right"
+                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .modifier(ProminentGlassButtonModifier())
                 .disabled(isBuildingProject || githubClient.busy)
-
+            } else {
                 Button {
                     showingProjectImporter = true
                 } label: {
-                    Label("Files", systemImage: "folder")
-                        .frame(maxWidth: .infinity)
+                    Label(
+                        project == nil ? "Choose Project…" : "Change Project…",
+                        systemImage: "folder"
+                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.bordered)
                 .disabled(isBuildingProject)
             }
-        }
-        .modifier(BuilderCardSurface())
-    }
 
-    private var appDetailsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionHeading("App Details")
-
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("Name")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    TextField("App name", text: $appName)
-                        .font(.body)
-                        .textInputAutocapitalization(.words)
-                        .autocorrectionDisabled()
-                        .disabled(isBuildingProject)
+            if let project {
+                LabeledContent("Selected") {
+                    Text(project.name)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .multilineTextAlignment(.trailing)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
 
-                VStack(alignment: .trailing, spacing: 5) {
-                    Text("Version")
-                        .font(.caption)
+                if !hasBuildManifest {
+                    Label(
+                        "Missing xtool-mobile.json configuration",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Label("Project configuration found", systemImage: "checkmark.circle.fill")
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
-                    Button(action: beginVersionSelection) {
-                        Text(formattedAppVersion)
-                            .font(.body.weight(.semibold))
-                            .monospacedDigit()
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isBuildingProject)
-                    .accessibilityLabel("Version \(formattedAppVersion)")
                 }
+            } else {
+                Text("Choose a prepared project from GitHub or Files to get started.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .modifier(BuilderCardSurface())
     }
 
-    private var appIconCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionHeading("App Icon")
+    private var appDetailsSection: some View {
+        Section("App Details") {
+            TextField("App name", text: $appName)
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
+                .disabled(isBuildingProject)
+                .accessibilityLabel("App name")
 
-            HStack(spacing: 12) {
+            Button(action: beginVersionSelection) {
+                HStack {
+                    Text("Version")
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Text(formattedAppVersion)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isBuildingProject)
+            .accessibilityHint("Choose the major, minor, and patch version numbers.")
+        }
+    }
+
+    private var appIconSection: some View {
+        Section("App Icon") {
+            HStack(spacing: 16) {
                 Group {
                     if let appIconPreview {
                         Image(uiImage: appIconPreview)
@@ -331,71 +346,57 @@ private struct IPABuilderView: View {
                             .scaledToFill()
                     } else {
                         ZStack {
-                            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
                                 .fill(Color(uiColor: .tertiarySystemGroupedBackground))
-                            Image(systemName: "app.fill")
-                                .font(.system(size: 31, weight: .regular))
+                            Image(systemName: "app.dashed")
+                                .font(.largeTitle)
                                 .foregroundStyle(.secondary)
                         }
                     }
                 }
                 .frame(width: 68, height: 68)
-                .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
-                .accessibilityLabel(appIconAssets == nil ? "Project default app icon" : "Selected custom app icon")
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .accessibilityLabel(
+                    appIconAssets == nil ? "Project default app icon" : "Selected custom app icon"
+                )
 
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(appIconAssets == nil ? "Project icon" : "Custom icon selected")
+                        .font(.subheadline.weight(.medium))
+                    Text("Choose an image or a built-in preset.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer(minLength: 0)
-
                 if appIconAssets != nil {
                     Button("Reset", role: .destructive, action: resetCustomAppIcon)
-                        .font(.subheadline)
+                        .font(.footnote)
                         .disabled(isBuildingProject || isPreparingIcon)
                 }
             }
 
-            HStack(spacing: 8) {
-                PhotosPicker(selection: $selectedPhotoIcon, matching: .images) {
-                    Label("Photos", systemImage: "photo")
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    iconPickerControls
                 }
-                .buttonStyle(.bordered)
-                .disabled(isBuildingProject || isPreparingIcon)
-
-                Button {
-                    showingIconImporter = true
-                } label: {
-                    Label("Files", systemImage: "folder")
+                VStack(alignment: .leading) {
+                    iconPickerControls
                 }
-                .buttonStyle(.bordered)
-                .disabled(isBuildingProject || isPreparingIcon)
-
-                Menu {
-                    ForEach(AppIconSelection.Preset.allCases) { preset in
-                        Button {
-                            chooseIconPreset(preset)
-                        } label: {
-                            Label(preset.title, systemImage: preset.symbolName)
-                        }
-                    }
-                } label: {
-                    Label("Presets", systemImage: "square.grid.2x2")
-                }
-                .buttonStyle(.bordered)
-                .disabled(isBuildingProject || isPreparingIcon)
             }
-            .controlSize(.regular)
+            .disabled(isBuildingProject || isPreparingIcon)
 
             if isPreparingIcon {
-                ProgressView()
+                ProgressView("Preparing icon…")
                     .controlSize(.small)
             }
 
             if let iconSelectionError {
                 Label(iconSelectionError, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
+                    .font(.footnote)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .modifier(BuilderCardSurface())
         .fileImporter(
             isPresented: $showingIconImporter,
             allowedContentTypes: [.image],
@@ -405,47 +406,119 @@ private struct IPABuilderView: View {
         }
     }
 
-    private var buildEnvironmentCard: some View {
-        HStack(spacing: 10) {
-            if isPreparingBundledRuntime {
-                ProgressView()
-                    .controlSize(.small)
-            } else {
-                Image(systemName: buildEnvironmentSymbol)
-                    .foregroundStyle(buildEnvironmentReady ? .green : .orange)
-            }
-
-            Text(buildEnvironmentReady ? "Ready" : buildEnvironmentMessage)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(buildEnvironmentReady ? .primary : .secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+    @ViewBuilder
+    private var iconPickerControls: some View {
+        PhotosPicker(selection: $selectedPhotoIcon, matching: .images) {
+            Label("Photos", systemImage: "photo")
         }
-        .modifier(BuilderCardSurface())
+        .buttonStyle(.bordered)
+
+        Button {
+            showingIconImporter = true
+        } label: {
+            Label("Files", systemImage: "folder")
+        }
+        .buttonStyle(.bordered)
+
+        Menu {
+            ForEach(AppIconSelection.Preset.allCases) { preset in
+                Button {
+                    chooseIconPreset(preset)
+                } label: {
+                    Label(preset.title, systemImage: preset.symbolName)
+                }
+            }
+        } label: {
+            Label("Presets", systemImage: "square.grid.2x2")
+        }
+        .buttonStyle(.bordered)
     }
 
-    private var buildCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Button(action: buildProjectIPA) {
-                HStack(spacing: 10) {
-                    if isBuildingProject {
-                        ProgressView()
-                            .tint(.white)
-                    } else {
-                        Image(systemName: "hammer.fill")
-                    }
-                    Text(isBuildingProject ? "Building IPA…" : "Build IPA")
-                        .font(.headline)
+    private var buildEnvironmentSection: some View {
+        Section("Build Environment") {
+            HStack(spacing: 12) {
+                if isPreparingBundledRuntime {
+                    ProgressView()
+                } else {
+                    Image(systemName: buildEnvironmentSymbol)
+                        .foregroundStyle(buildEnvironmentReady ? .green : .secondary)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
-            }
-            .modifier(ProminentGlassButtonModifier())
-            .controlSize(.large)
-            .disabled(project == nil || isBuildingProject)
 
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(buildEnvironmentReady ? "Ready to build" : "Preparing build environment")
+                        .font(.subheadline.weight(.medium))
+                    Text(buildEnvironmentMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var outputSection: some View {
+        Section("Output") {
+            if let latestIPA {
+                Label("IPA ready to export", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+
+                Text(latestIPA.lastPathComponent)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+
+                ShareLink(item: latestIPA) {
+                    Label("Export IPA", systemImage: "square.and.arrow.up")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    private var buildLogSection: some View {
+        Section {
+            DisclosureGroup(isExpanded: $isLogExpanded) {
+                VStack(alignment: .leading, spacing: 10) {
+                    ScrollView {
+                        Text(logLines.suffix(180).joined(separator: "\n"))
+                            .font(.footnote.monospaced())
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                    }
+                    .frame(height: 180)
+                    .background(
+                        Color(uiColor: .tertiarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    )
+
+                    HStack {
+                        Button("Clear") {
+                            logLines.removeAll()
+                        }
+                        Spacer()
+                        if previousBuildLog != nil {
+                            Button("Previous report") {
+                                showingPreviousBuild = true
+                            }
+                        }
+                    }
+                    .font(.footnote)
+                }
+                .padding(.top, 8)
+            } label: {
+                Label("Build Log", systemImage: "terminal")
+            }
+        }
+    }
+
+    private var buildActionBar: some View {
+        VStack(spacing: 10) {
             if isBuildingProject {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(spacing: 8) {
                     ProgressView(value: progressValue)
                     HStack {
                         Text(buildPhase.isEmpty ? "Starting build…" : buildPhase)
@@ -454,88 +527,29 @@ private struct IPABuilderView: View {
                         Text("\(completedSteps)/\(max(totalSteps, 1))")
                             .monospacedDigit()
                     }
-                    .font(.caption)
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
 
-                    Button("Cancel build") {
+                    Button("Cancel build", role: .destructive) {
                         projectBuildProgress?.cancel()
                         appendLog("Cancellation requested. Waiting for the current native compiler step to finish.")
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.footnote)
                 }
             }
-        }
-        .modifier(BuilderCardSurface())
-    }
 
-    private var outputCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionHeading("Output")
-
-            if let latestIPA {
-                Label("Ready to export", systemImage: "checkmark.circle.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.green)
-
-                Text(latestIPA.lastPathComponent)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-
-                ShareLink(item: latestIPA) {
-                    Label("Export IPA", systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity)
-                }
-                .modifier(ProminentGlassButtonModifier())
-                .controlSize(.large)
+            Button(action: buildProjectIPA) {
+                Label(isBuildingProject ? "Building IPA…" : "Build IPA", systemImage: "hammer.fill")
+                    .frame(maxWidth: .infinity)
             }
+            .modifier(ProminentGlassButtonModifier())
+            .controlSize(.large)
+            .disabled(project == nil || isBuildingProject)
         }
-        .modifier(BuilderCardSurface())
-    }
-
-    private var logCard: some View {
-        DisclosureGroup(isExpanded: $isLogExpanded) {
-            VStack(alignment: .leading, spacing: 10) {
-                ScrollView {
-                    Text(logLines.suffix(180).joined(separator: "\n"))
-                        .font(.system(size: 11, design: .monospaced))
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(10)
-                }
-                .frame(height: 190)
-                .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
-
-                HStack {
-                    Button("Clear") {
-                        logLines.removeAll()
-                    }
-                    .font(.caption)
-
-                    Spacer()
-
-                    if previousBuildLog != nil {
-                        Button("Previous report") {
-                            showingPreviousBuild = true
-                        }
-                        .font(.caption)
-                    }
-                }
-            }
-            .padding(.top, 8)
-        } label: {
-            Label("Build log", systemImage: "terminal")
-                .font(.subheadline.weight(.semibold))
-        }
-        .modifier(BuilderCardSurface())
-    }
-
-    private func sectionHeading(_ title: String) -> some View {
-        Text(title.uppercased())
-            .font(.caption.weight(.bold))
-            .foregroundStyle(.secondary)
-            .tracking(0.7)
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .background(Color(uiColor: .systemBackground))
     }
 
     private var formattedAppVersion: String {
