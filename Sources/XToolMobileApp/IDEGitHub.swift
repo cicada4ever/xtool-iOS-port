@@ -487,6 +487,7 @@ final class IDEGitHubClient: ObservableObject {
         lastError = ""
         downloadTotal = 0
         downloadCompleted = 0
+        importedProjectURL = nil
         status = "Preparing GitHub import…"
         operation = Task { @MainActor in
             defer { busy = false }
