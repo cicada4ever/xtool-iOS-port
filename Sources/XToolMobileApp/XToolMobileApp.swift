@@ -117,48 +117,38 @@ private struct IPABuilderView: View {
     }
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            NavigationStack {
-                projectWorkspace
-            }
-            .tabItem {
-                Label("Project", systemImage: "folder")
-            }
-            .tag(WorkspaceTab.project)
-
-            NavigationStack {
-                gatedWorkspace(title: "Appearance") {
-                    appearanceWorkspace
+        WorkspaceTabContainer(
+            selection: $selectedTab,
+            project: {
+                NavigationStack {
+                    projectWorkspace
                 }
-            }
-            .tabItem {
-                Label("Appearance", systemImage: "paintpalette")
-            }
-            .tag(WorkspaceTab.appearance)
-
-            NavigationStack {
-                gatedWorkspace(title: "Preview") {
-                    PreviewCanvasView {
-                        selectedTab = .build
+            },
+            appearance: {
+                NavigationStack {
+                    gatedWorkspace(title: "Appearance") {
+                        appearanceWorkspace
                     }
                 }
-                .toolbar(.hidden, for: .navigationBar)
-            }
-            .tabItem {
-                Label("Preview", systemImage: "rectangle.on.rectangle")
-            }
-            .tag(WorkspaceTab.preview)
-
-            NavigationStack {
-                gatedWorkspace(title: "Build") {
-                    buildWorkspace
+            },
+            preview: {
+                NavigationStack {
+                    gatedWorkspace(title: "Preview") {
+                        PreviewCanvasView {
+                            selectedTab = .build
+                        }
+                    }
+                    .toolbar(.hidden, for: .navigationBar)
+                }
+            },
+            build: {
+                NavigationStack {
+                    gatedWorkspace(title: "Build") {
+                        buildWorkspace
+                    }
                 }
             }
-            .tabItem {
-                Label("Build", systemImage: "hammer")
-            }
-            .tag(WorkspaceTab.build)
-        }
+        )
         .fileImporter(
             isPresented: $showingProjectImporter,
             allowedContentTypes: [.folder],
