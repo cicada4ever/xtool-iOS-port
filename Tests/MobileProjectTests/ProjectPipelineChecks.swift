@@ -90,7 +90,7 @@ private final class RecordingCompiler: MobileProjectCompiler, @unchecked Sendabl
         ]
         let iconFiles = try iconNames.map { name -> MobileIPAFile in
             let url = iconFixtureDirectory.appendingPathComponent(name)
-            try Data("PNG fixture: \\(name)".utf8).write(to: url)
+            try Data("PNG fixture: \(name)".utf8).write(to: url)
             return MobileIPAFile(sourceURL: url, relativePath: name)
         }
         let iconBuild = try MobileProjectBuilder.build(
@@ -110,10 +110,10 @@ private final class RecordingCompiler: MobileProjectCompiler, @unchecked Sendabl
             "large app icon PNG is embedded in the app bundle"
         )
         for plistKey in ["CFBundleIcons", "CFBundleIcons~ipad", "CFBundlePrimaryIcon", "CFBundleIconFiles"] {
-            try require(iconIPAData.range(of: Data(plistKey.utf8)) != nil, "generated Info.plist contains \\(plistKey)")
+            try require(iconIPAData.range(of: Data(plistKey.utf8)) != nil, "generated Info.plist contains \(plistKey)")
         }
         for iconName in iconNames {
-            try require(iconIPAData.range(of: Data(iconName.utf8)) != nil, "Info.plist references \\(iconName)")
+            try require(iconIPAData.range(of: Data(iconName.utf8)) != nil, "Info.plist references \(iconName)")
         }
 
         let buildLog = try String(contentsOf: output.logURL, encoding: .utf8)
