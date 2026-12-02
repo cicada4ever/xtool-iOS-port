@@ -176,8 +176,14 @@ SHIM_REPAIR="$(dirname "$0")/repair-mobile-swift-shims.py"
 # the lib path as a compatibility fallback for alternate toolchain layouts.
 HOST_SWIFT_SHIMS_INCLUDE="$HOST_SWIFT_BIN/../include/swift/shims"
 HOST_SWIFT_SHIMS_LIB="$HOST_SWIFT_BIN/../lib/swift/shims"
-python3 "$SHIM_REPAIR" "$BOUND_SWIFT_RESOURCES/shims" "$HOST_SWIFT_SHIMS_INCLUDE" "$HOST_SWIFT_SHIMS_LIB"
-python3 "$SHIM_REPAIR" "$IOS_SDK/usr/lib/swift/shims" "$BOUND_SWIFT_RESOURCES/shims" "$HOST_SWIFT_SHIMS_INCLUDE" "$HOST_SWIFT_SHIMS_LIB"
+# The matching iPhoneOS SDK itself ships the authoritative SwiftShims
+# module map and headers. Use it as the first donor for the bundled toolchain:
+# some Xcode toolchain bundles omit the public shim tree entirely, so trying
+# only usr/include and usr/lib first leaves the copied canary unrepaired.
+SDK_SWIFT_SHIMS="$IOS_SDK/usr/lib/swift/shims"
+echo "iPhoneOS Swift shim donor: $SDK_SWIFT_SHIMS"
+python3 "$SHIM_REPAIR" "$BOUND_SWIFT_RESOURCES/shims" "$SDK_SWIFT_SHIMS" "$HOST_SWIFT_SHIMS_INCLUDE" "$HOST_SWIFT_SHIMS_LIB"
+python3 "$SHIM_REPAIR" "$SDK_SWIFT_SHIMS" "$BOUND_SWIFT_RESOURCES/shims" "$HOST_SWIFT_SHIMS_INCLUDE" "$HOST_SWIFT_SHIMS_LIB"
 BOUND_IPHONEOS_SWIFT="$BOUND_SWIFT_RESOURCES/iphoneos"
 SWIFT_INTERFACE="$IOS_SDK/usr/lib/swift/Swift.swiftmodule/arm64e-apple-ios.swiftinterface"
 XTOOL_PREBUILT_ROOT="$BOUND_IPHONEOS_SWIFT/xtool-prebuilt-modules/$SDK_VERSION"
