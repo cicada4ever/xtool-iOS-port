@@ -647,6 +647,11 @@ struct IDEGitHubView: View {
                             client.logout()
                         }
                         .disabled(client.busy)
+
+                        Text("If private repositories are missing, sign out and reconnect with a token that has access to All repositories (fine-grained) or the repo scope (classic). Organization approval may also be required.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     } else {
                         SecureField("GitHub personal access token", text: $personalToken)
                             .textInputAutocapitalization(.never)
