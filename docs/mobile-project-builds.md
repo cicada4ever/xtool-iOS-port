@@ -70,7 +70,8 @@ Review it in **Project → Edit configuration** before distributing the app.
 When a repository contains multiple app entry points, XTool asks you to select one.
 If scanning finds Swift files but cannot recognize an entry point, choose the
 source file containing your app's @main declaration and complete the highlighted
-target fields. That manual choice is treated as a library-parsed app entry point.
+target fields. A manually selected Swift app source is treated as a library-parsed
+entry point; a file named main.swift keeps top-level entry-point semantics.
 If no Swift source files exist, add the app source files before completing setup.
 
 This generator intentionally creates a simple, single-target starting point.
