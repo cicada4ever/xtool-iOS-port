@@ -1,5 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import PhotosUI
+import UIKit
 import XToolMobileCore
 
 @main
@@ -34,6 +36,13 @@ private struct IPABuilderView: View {
     @State private var buildPhase = ""
     @State private var completedSteps = 0
     @State private var totalSteps = 1
+
+    @State private var appIconAssets: MobileAppIconAssets?
+    @State private var appIconPreview: UIImage?
+    @State private var selectedPhotoIcon: PhotosPickerItem?
+    @State private var showingIconImporter = false
+    @State private var isPreparingIcon = false
+    @State private var iconSelectionError: String?
 
     @StateObject private var githubClient = IDEGitHubClient()
 
@@ -83,6 +92,7 @@ private struct IPABuilderView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     projectCard
+                    appIconCard
                     buildEnvironmentCard
                     buildCard
                     outputCard
@@ -159,9 +169,16 @@ private struct IPABuilderView: View {
                 }
             }
             .onAppear {
+                restoreCustomAppIcon()
                 discoverCompilerEngineIfNeeded()
                 discoverBundledRuntimeIfNeeded()
                 recoverPreviousBuildLog()
+            }
+            .onChange(of: selectedPhotoIcon) { item in
+                guard let item else { return }
+                Task {
+                    await importPhotoIcon(item)
+                }
             }
         }
     }
@@ -232,6 +249,109 @@ private struct IPABuilderView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    private var appIconCard: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            sectionHeading("App Icon")
+
+            HStack(spacing: 12) {
+                Group {
+                    if let appIconPreview {
+                        Image(uiImage: appIconPreview)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                .fill(Color(uiColor: .tertiarySystemGroupedBackground))
+                            Image(systemName: "app.fill")
+                                .font(.system(size: 31, weight: .regular))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .frame(width: 74, height: 74)
+                .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                .accessibilityLabel(appIconAssets == nil ? "Project default app icon" : "Selected custom app icon")
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(appIconAssets == nil ? "Project default" : "Custom icon selected")
+                        .font(.subheadline.weight(.semibold))
+                    Text(appIconAssets == nil
+                         ? "Keeps the icon configured by the project."
+                         : "This image will appear on the Home Screen after installation.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 0)
+
+                if appIconAssets != nil {
+                    Button("Reset", role: .destructive, action: resetCustomAppIcon)
+                        .font(.subheadline)
+                        .disabled(isBuildingProject || isPreparingIcon)
+                }
+            }
+
+            HStack(spacing: 8) {
+                PhotosPicker(selection: $selectedPhotoIcon, matching: .images) {
+                    Label("Photos", systemImage: "photo")
+                }
+                .buttonStyle(.bordered)
+                .disabled(isBuildingProject || isPreparingIcon)
+
+                Button {
+                    showingIconImporter = true
+                } label: {
+                    Label("Files", systemImage: "folder")
+                }
+                .buttonStyle(.bordered)
+                .disabled(isBuildingProject || isPreparingIcon)
+
+                Menu {
+                    ForEach(AppIconSelection.Preset.allCases) { preset in
+                        Button {
+                            chooseIconPreset(preset)
+                        } label: {
+                            Label(preset.title, systemImage: preset.symbolName)
+                        }
+                    }
+                } label: {
+                    Label("Presets", systemImage: "square.grid.2x2")
+                }
+                .buttonStyle(.bordered)
+                .disabled(isBuildingProject || isPreparingIcon)
+            }
+            .controlSize(.regular)
+
+            if isPreparingIcon {
+                ProgressView("Preparing icon…")
+                    .font(.caption)
+            }
+
+            Text("Choose an image or preset. XTool creates the iOS icon sizes and embeds them in the IPA.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            if let iconSelectionError {
+                Label(iconSelectionError, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+        .fileImporter(
+            isPresented: $showingIconImporter,
+            allowedContentTypes: [.image],
+            allowsMultipleSelection: false
+        ) { result in
+            importAppIcon(result)
+        }
     }
 
     private var buildEnvironmentCard: some View {
@@ -464,6 +584,7 @@ private struct IPABuilderView: View {
             try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 
             let progress = MobileBuildProgress()
+            let selectedAppIcon = appIconAssets
             projectBuildProgress = progress
             latestIPA = nil
             buildPhase = "Preparing build"
@@ -481,7 +602,8 @@ private struct IPABuilderView: View {
                         engine: engine,
                         outputDirectory: output,
                         log: { progress.append($0) },
-                        isCancelled: { progress.isCancelled }
+                        isCancelled: { progress.isCancelled },
+                        appIcon: selectedAppIcon
                     )
                 }
 
@@ -509,6 +631,105 @@ private struct IPABuilderView: View {
             appendLog("Cannot start build: \(error)")
             isLogExpanded = true
         }
+    }
+
+    private func restoreCustomAppIcon() {
+        guard let applicationSupport = FileManager.default.urls(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask
+        ).first else {
+            return
+        }
+
+        let directory = applicationSupport.appendingPathComponent(
+            "XToolMobileCustomAppIcon",
+            isDirectory: true
+        )
+        guard let restored = AppIconSelection.restore(from: directory) else { return }
+        appIconPreview = restored.preview
+        appIconAssets = restored.assets
+    }
+
+    private func importPhotoIcon(_ item: PhotosPickerItem) async {
+        isPreparingIcon = true
+        defer {
+            isPreparingIcon = false
+            selectedPhotoIcon = nil
+        }
+
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self) else {
+                throw AppIconSelectionError.unsupportedImage
+            }
+            try saveCustomAppIcon(data)
+        } catch {
+            iconSelectionError = error.localizedDescription
+        }
+    }
+
+    private func importAppIcon(_ result: Result<[URL], Error>) {
+        do {
+            guard let url = try result.get().first else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer {
+                if scoped { url.stopAccessingSecurityScopedResource() }
+            }
+
+            let values = try url.resourceValues(forKeys: [.fileSizeKey])
+            if let fileSize = values.fileSize, fileSize > 25 * 1024 * 1024 {
+                throw AppIconSelectionError.imageTooLarge
+            }
+            try saveCustomAppIcon(Data(contentsOf: url, options: .mappedIfSafe))
+        } catch {
+            iconSelectionError = error.localizedDescription
+        }
+    }
+
+    private func chooseIconPreset(_ preset: AppIconSelection.Preset) {
+        do {
+            try saveCustomAppIcon(AppIconSelection.presetData(for: preset))
+        } catch {
+            iconSelectionError = error.localizedDescription
+        }
+    }
+
+    private func saveCustomAppIcon(_ data: Data) throws {
+        guard !isBuildingProject else { return }
+        guard let applicationSupport = FileManager.default.urls(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask
+        ).first else {
+            throw AppIconSelectionError.renderingFailed
+        }
+
+        let directory = applicationSupport.appendingPathComponent(
+            "XToolMobileCustomAppIcon",
+            isDirectory: true
+        )
+        let prepared = try AppIconSelection.prepare(data: data, in: directory)
+        appIconPreview = prepared.preview
+        appIconAssets = prepared.assets
+        iconSelectionError = nil
+        appendLog("Custom app icon is ready and will be embedded in the next IPA.")
+    }
+
+    private func resetCustomAppIcon() {
+        guard !isBuildingProject else { return }
+        if let applicationSupport = FileManager.default.urls(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask
+        ).first {
+            let directory = applicationSupport.appendingPathComponent(
+                "XToolMobileCustomAppIcon",
+                isDirectory: true
+            )
+            try? FileManager.default.removeItem(at: directory)
+        }
+        appIconAssets = nil
+        appIconPreview = nil
+        selectedPhotoIcon = nil
+        iconSelectionError = nil
+        appendLog("App icon reset. Builds will use the project's existing icon.")
     }
 
     private func discoverCompilerEngineIfNeeded() {
