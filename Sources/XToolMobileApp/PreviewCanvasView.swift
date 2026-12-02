@@ -22,8 +22,13 @@ struct PreviewCanvasView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Text("Preview")
-                    .font(.headline)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Preview")
+                        .font(.headline)
+                    Text("STEP 3 OF 4")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
 
                 Spacer(minLength: 8)
 
