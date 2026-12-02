@@ -511,8 +511,14 @@ struct IDEGitHubView: View {
                     .autocorrectionDisabled()
 
                 Button(action: importRepository) {
-                    Label("Import project", systemImage: "arrow.down.circle.fill")
-                        .frame(maxWidth: .infinity)
+                    HStack(alignment: .center, spacing: 8) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.body.weight(.semibold))
+                            .frame(width: 20, height: 20)
+                        Text("Import project")
+                            .font(.body.weight(.semibold))
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 22, alignment: .center)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(client.busy || repository.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -625,8 +631,14 @@ struct IDEGitHubView: View {
                             branch = client.selectedBranch
                             importRepository()
                         } label: {
-                            Label("Import selected repository", systemImage: "arrow.down.circle.fill")
-                                .frame(maxWidth: .infinity)
+                            HStack(alignment: .center, spacing: 8) {
+                                Image(systemName: "arrow.down.circle.fill")
+                                    .font(.body.weight(.semibold))
+                                    .frame(width: 20, height: 20)
+                                Text("Import selected repository")
+                                    .font(.body.weight(.semibold))
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 22, alignment: .center)
                         }
                         .buttonStyle(.borderedProminent)
                         .disabled(
