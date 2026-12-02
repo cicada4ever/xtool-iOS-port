@@ -55,3 +55,10 @@ jobs:
             -skipMacroValidation -skipPackagePluginValidation \
             -scheme XToolMobileCore -destination generic/platform=iOS \
           | xcbeautify
+      - name: Build XToolMobileApp
+        run: |
+          set -o pipefail \
+          && xcodebuild build \
+            -skipMacroValidation -skipPackagePluginValidation \
+            -scheme XToolMobileApp -destination generic/platform=iOS \
+          | xcbeautify
