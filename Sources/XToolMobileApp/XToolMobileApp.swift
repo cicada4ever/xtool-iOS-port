@@ -1,6 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import PhotosUI
+import Photos
 import UIKit
 import XToolMobileCore
 
