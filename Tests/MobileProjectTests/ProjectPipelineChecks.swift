@@ -48,6 +48,7 @@ private final class RecordingCompiler: MobileProjectCompiler, @unchecked Sendabl
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("xtool-project-tests-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: root) }
+        try manifestGeneratorChecks(in: root.appendingPathComponent("ManifestGeneratorChecks"))
         try workspaceChecks(in: root.appendingPathComponent("WorkspaceChecks"))
         let project = try MobileAppStarter.create(in: root)
         let toolchain = PreparedToolchain(root: root.appendingPathComponent("SDKFixture"))
@@ -242,6 +243,91 @@ private final class RecordingCompiler: MobileProjectCompiler, @unchecked Sendabl
         }
         print("PASS: dependency order, multi-file jobs, iOS runtime linkage/discovery/preflight, IPA output, failure handling, cycles and archive paths")
     }
+}
+
+
+private func manifestGeneratorChecks(in root: URL) throws {
+    let fm = FileManager.default
+    let sources = root.appendingPathComponent("Sources/DemoApp", isDirectory: true)
+    let tests = root.appendingPathComponent("UnitTests", isDirectory: true)
+    try fm.createDirectory(at: sources, withIntermediateDirectories: true)
+    try fm.createDirectory(at: tests, withIntermediateDirectories: true)
+
+    let appSource = sources.appendingPathComponent("DemoApp.swift")
+    let viewSource = sources.appendingPathComponent("ContentView.swift")
+    let packageManifest = root.appendingPathComponent("Package.swift")
+    let testSource = tests.appendingPathComponent("DemoAppTests.swift")
+    try """
+    import SwiftUI
+    @main
+    struct DemoApp: App {
+        var body: some Scene { WindowGroup { Text("Demo") } }
+    }
+    """.write(to: appSource, atomically: true, encoding: .utf8)
+    try "import SwiftUI\nstruct ContentView: View { var body: some View { Text(\"Hello\") } }\n"
+        .write(to: viewSource, atomically: true, encoding: .utf8)
+    try "import PackageDescription\nlet package = Package(name: \"Demo\")\n"
+        .write(to: packageManifest, atomically: true, encoding: .utf8)
+    try """
+    import XCTest
+    @main
+    struct TestEntryPoint {}
+    """.write(to: testSource, atomically: true, encoding: .utf8)
+
+    let discovery = try MobileAppManifestGenerator.discover(in: root)
+    try require(discovery.swiftSources.count == 2, "ignore Package.swift and test directories")
+    try require(discovery.entryPoints.count == 1, "discover a single SwiftUI app entry point")
+    try require(discovery.entryPoints.first?.typeName == "DemoApp", "infer the @main app type")
+    try require(discovery.entryPoints.first?.parseAsLibrary == true, "@main apps require library parsing")
+    try require(discovery.frameworks.contains("SwiftUI"), "detect SwiftUI framework imports")
+
+    let generatedURL = try MobileAppManifestGenerator.createIfMissing(in: root)
+    try require(generatedURL?.lastPathComponent == MobileAppManifest.filename, "write a generated manifest")
+    let manifest = try MobileAppManifest.load(from: root)
+    try require(manifest.executableTarget == "DemoApp", "use the inferred app target")
+    try require(manifest.targets.count == 1 && manifest.targets[0].parseAsLibrary == true, "generate one @main executable target")
+    try require(manifest.targets[0].sources.contains("Sources/DemoApp/DemoApp.swift"), "include the app entry point")
+    try require(manifest.targets[0].sources.contains("Sources/DemoApp/ContentView.swift"), "include supporting app sources")
+    try require(!manifest.targets[0].sources.contains("Package.swift"), "never compile the SwiftPM manifest as app source")
+    try require(!manifest.targets[0].sources.contains("UnitTests/DemoAppTests.swift"), "never include test sources in the app target")
+    try require(!manifest.bundleIdentifier.contains("_"), "generated bundle identifier uses valid separators")
+    try require(try MobileAppManifestGenerator.createIfMissing(in: root) == nil, "do not overwrite an existing manifest")
+
+    let multipleRoot = root.appendingPathComponent("MultipleApps", isDirectory: true)
+    let multipleSources = multipleRoot.appendingPathComponent("Sources", isDirectory: true)
+    try fm.createDirectory(at: multipleSources, withIntermediateDirectories: true)
+    try "import SwiftUI\n@main struct FirstApp: App { var body: some Scene { WindowGroup { Text(\"1\") } } }\n"
+        .write(to: multipleSources.appendingPathComponent("FirstApp.swift"), atomically: true, encoding: .utf8)
+    try "import SwiftUI\n@main struct SecondApp: App { var body: some Scene { WindowGroup { Text(\"2\") } } }\n"
+        .write(to: multipleSources.appendingPathComponent("SecondApp.swift"), atomically: true, encoding: .utf8)
+    let multipleDiscovery = try MobileAppManifestGenerator.discover(in: multipleRoot)
+    do {
+        _ = try MobileAppManifestGenerator.createIfMissing(in: multipleRoot)
+        throw NSError(domain: "TEST FAILED: multiple app entry points were chosen silently", code: 1)
+    } catch MobileAppManifestGenerator.GenerationError.entryPointSelectionRequired(let paths) {
+        try require(paths.count == 2, "ask the user to choose among multiple app entry points")
+    }
+
+    let topLevelRoot = root.appendingPathComponent("TopLevelApp", isDirectory: true)
+    try fm.createDirectory(at: topLevelRoot, withIntermediateDirectories: true)
+    try "print(\"Hello from main\")\n"
+        .write(to: topLevelRoot.appendingPathComponent("main.swift"), atomically: true, encoding: .utf8)
+    let topLevelDiscovery = try MobileAppManifestGenerator.discover(in: topLevelRoot)
+    try require(topLevelDiscovery.entryPoints.first?.parseAsLibrary == false, "main.swift retains top-level entry-point semantics")
+    _ = try MobileAppManifestGenerator.createIfMissing(in: topLevelRoot)
+    let topLevelManifest = try MobileAppManifest.load(from: topLevelRoot)
+    try require(topLevelManifest.targets.first?.parseAsLibrary == false, "write top-level parsing mode into the generated manifest")
+
+    let noEntryRoot = root.appendingPathComponent("NoEntryPoint", isDirectory: true)
+    try fm.createDirectory(at: noEntryRoot, withIntermediateDirectories: true)
+    try "import SwiftUI\nstruct ContentView: View { var body: some View { Text(\"No App\") } }\n"
+        .write(to: noEntryRoot.appendingPathComponent("ContentView.swift"), atomically: true, encoding: .utf8)
+    do {
+        _ = try MobileAppManifestGenerator.createIfMissing(in: noEntryRoot)
+        throw NSError(domain: "TEST FAILED: manifest was generated without an app entry point", code: 1)
+    } catch MobileAppManifestGenerator.GenerationError.noAppEntryPoint { }
+
+    print("PASS: automatic mobile manifest discovery, filtering, app entry-point selection and top-level parsing")
 }
 
 
