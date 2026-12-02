@@ -433,12 +433,12 @@ private struct IPABuilderView: View {
         }
         guard hasBuildManifest else {
             appendLog("Build stopped: this project needs xtool-mobile.json. Prepare the project on a compatible build host first.")
-            showingPreviousBuild = true
+            isLogExpanded = true
             return
         }
         guard let toolchain else {
             appendLog("Build stopped: the bundled iOS SDK/runtime is not ready. \(runtimeStatus)")
-            showingPreviousBuild = true
+            isLogExpanded = true
             return
         }
         guard let engine = compilerEngine else {
