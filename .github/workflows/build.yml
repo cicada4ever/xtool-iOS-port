@@ -32,6 +32,9 @@ jobs:
       - name: Build
         run: |
           swift build --product xtool && .build/debug/xtool --help
+      - name: Run mobile project regression checks
+        run: |
+          bash scripts/test-mobile-project.sh
       - name: Run tests
         run: |
           swift test
