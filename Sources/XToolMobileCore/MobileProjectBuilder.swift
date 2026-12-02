@@ -34,7 +34,8 @@ public enum MobileProjectBuilder {
         engine: any MobileProjectCompiler,
         outputDirectory: URL,
         log: @escaping @Sendable (String) -> Void = { _ in },
-        isCancelled: @escaping @Sendable () -> Bool = { false }
+        isCancelled: @escaping @Sendable () -> Bool = { false },
+        appIcon: MobileAppIconAssets? = nil
     ) throws -> MobileProjectBuildOutput {
         let fm = FileManager.default
         let manifest = try MobileAppManifest.load(from: project.root)
@@ -438,6 +439,26 @@ public enum MobileProjectBuilder {
                 }
             }
 
+            if let appIcon {
+                let availableIconFiles = Set(
+                    appIcon.files.map { URL(fileURLWithPath: $0.relativePath).lastPathComponent }
+                )
+                let uniqueIconNames = Set(appIcon.iconFileNames)
+                guard !appIcon.files.isEmpty,
+                      !appIcon.iconFileNames.isEmpty,
+                      uniqueIconNames.count == appIcon.iconFileNames.count,
+                      appIcon.iconFileNames.allSatisfy({
+                          !$0.isEmpty &&
+                          !$0.contains("/") &&
+                          $0.lowercased().hasSuffix(".png") &&
+                          availableIconFiles.contains($0)
+                      }) else {
+                    throw MobileProjectBuildError.invalid("The selected app icon assets are incomplete or invalid")
+                }
+                files.append(contentsOf: appIcon.files)
+                report("Embedding custom app icon (\(appIcon.iconFileNames.count) PNG variants)")
+            }
+
             if manifest.reuseCompilerEngine == true {
                 files.append(
                     MobileIPAFile(
@@ -459,7 +480,7 @@ public enum MobileProjectBuilder {
             }
 
             let ipa = work.appendingPathComponent("\(manifest.name)-unsigned.ipa")
-            let extraPlist: [String: Any]
+            var extraPlist: [String: Any]
             if let path = manifest.infoPlist {
                 guard let dict = try PropertyListSerialization.propertyList(
                     from: Data(contentsOf: input(path)),
@@ -472,6 +493,20 @@ public enum MobileProjectBuilder {
                 extraPlist = dict
             } else {
                 extraPlist = [:]
+            }
+
+            if let appIcon {
+                let primaryIcon: [String: Any] = [
+                    "CFBundleIconFiles": appIcon.iconFileNames,
+                    "UIPrerenderedIcon": false,
+                ]
+                extraPlist["CFBundleIcons"] = [
+                    "CFBundlePrimaryIcon": primaryIcon,
+                ]
+                extraPlist["CFBundleIcons~ipad"] = [
+                    "CFBundlePrimaryIcon": primaryIcon,
+                ]
+                extraPlist["CFBundleIconFiles"] = appIcon.iconFileNames
             }
 
             try stage("Packaging unsigned IPA")
