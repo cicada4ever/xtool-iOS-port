@@ -186,7 +186,8 @@ public enum MobileAppManifestGenerator {
         appName: String,
         bundleIdentifier: String,
         deploymentTarget: String,
-        targetName: String
+        targetName: String,
+        overwriteExisting: Bool = false
     ) throws -> URL {
         guard discovery.swiftSources.contains(entryPointPath),
               let entryPoint = discovery.entryPoints.first(where: { $0.path == entryPointPath }) else {
@@ -243,7 +244,7 @@ public enum MobileAppManifestGenerator {
         let data = try encoder.encode(manifest)
 
         let manifestURL = root.appendingPathComponent(MobileAppManifest.filename)
-        guard !FileManager.default.fileExists(atPath: manifestURL.path) else {
+        if FileManager.default.fileExists(atPath: manifestURL.path), !overwriteExisting {
             return manifestURL
         }
         try data.write(to: manifestURL, options: .atomic)
