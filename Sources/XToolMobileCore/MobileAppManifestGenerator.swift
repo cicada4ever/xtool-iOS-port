@@ -241,7 +241,7 @@ public enum MobileAppManifestGenerator {
         ) ?? EntryPoint(
             path: configuration.entryPointPath,
             typeName: sanitizeName(configuration.targetName, fallback: "App"),
-            parseAsLibrary: true
+            parseAsLibrary: URL(fileURLWithPath: configuration.entryPointPath).lastPathComponent != "main.swift"
         )
 
         let requestedAppName = configuration.appName.trimmingCharacters(in: .whitespacesAndNewlines)
