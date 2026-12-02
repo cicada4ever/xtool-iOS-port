@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import XToolMobileCore
 
 private struct GitHubGlassButtonModifier: ViewModifier {
     @ViewBuilder
