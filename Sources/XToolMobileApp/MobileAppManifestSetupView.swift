@@ -201,11 +201,13 @@ struct MobileAppManifestSetupView: View {
             let url = try MobileAppManifestGenerator.create(
                 in: root,
                 discovery: discovery,
-                entryPointPath: entryPointPath,
-                appName: appName,
-                bundleIdentifier: bundleIdentifier,
-                deploymentTarget: deploymentTarget,
-                targetName: targetName,
+                configuration: MobileAppManifestGenerator.Configuration(
+                    entryPointPath: entryPointPath,
+                    appName: appName,
+                    bundleIdentifier: bundleIdentifier,
+                    deploymentTarget: deploymentTarget,
+                    targetName: targetName
+                ),
                 overwriteExisting: true
             )
             onCreated(url)
