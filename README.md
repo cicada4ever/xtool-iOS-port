@@ -59,8 +59,9 @@ The native compiler engine is deliberately separate from the SwiftUI app. Swift/
 A normal mobile project workflow is:
 
 1. Import a GitHub repository or choose a project folder in Files.
-2. Make sure it contains a valid `xtool-mobile.json` build graph.
-3. Tap **Build IPA**.
+2. XTool checks for xtool-mobile.json and automatically generates a starter manifest when it can identify one Swift app entry point. Ambiguous projects open the project setup form.
+3. Review the generated bundle identifier and any setup fields that need attention.
+4. Tap **Build IPA**.
 4. XTool compiles targets in dependency order, links the executable, assembles the app bundle, copies resources, and packages `Payload/` as an IPA.
 5. Tap **Export IPA** to save or share the unsigned IPA.
 6. Sign/install it using your existing iOS signing workflow.
@@ -127,17 +128,18 @@ See [`docs/mobile-project-builds.md`](docs/mobile-project-builds.md) for the det
 
 ## App interface
 
-The iOS app is intentionally limited to the steps needed to produce an IPA:
+The iOS app keeps its build and preview workspaces separate:
 
-- Select a prepared project from GitHub or Files.
+- Import a project from GitHub or Files and generate a starter build manifest when the Swift app entry point is unambiguous.
+- Manage GitHub repositories through a compact repository picker.
 - See whether the bundled compiler and iOS SDK/runtime are ready.
 - Build the unsigned IPA and follow its progress.
-- Review the build log when something fails.
-- Export the generated IPA through the iOS document exporter.
+- Inspect the separate Preview canvas workspace, which currently has its control UI but is awaiting a rendering backend.
+- Review the build log and export the generated IPA.
 
 There is no in-app source editor, assistant, project manager, code search, or developer-probe workspace. GitHub import supports public repositories without signing in and private repositories through a fine-grained personal access token. Imported repositories are local project snapshots; this is not a full local Git client.
 
-`xtool-mobile.json` is required for on-device builds. A normal `Package.swift` file alone is not sufficient; SwiftPM projects need host preparation first. See [the mobile project build guide](docs/mobile-project-builds.md).
+xtool-mobile.json is used for on-device builds. XTool generates a starter file for conventional single-entry-point Swift apps when one is missing. A normal Package.swift file alone is not sufficient; SwiftPM dependencies still need host preparation. See [the mobile project build guide](docs/mobile-project-builds.md).
 
 ## Compiler engine
 
