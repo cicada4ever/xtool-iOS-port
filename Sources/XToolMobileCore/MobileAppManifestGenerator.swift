@@ -20,6 +20,28 @@ public enum MobileAppManifestGenerator {
         public let hasSwiftPackageManifest: Bool
     }
 
+    public struct Configuration: Sendable {
+        public let entryPointPath: String
+        public let appName: String
+        public let bundleIdentifier: String
+        public let deploymentTarget: String
+        public let targetName: String
+
+        public init(
+            entryPointPath: String,
+            appName: String,
+            bundleIdentifier: String,
+            deploymentTarget: String,
+            targetName: String
+        ) {
+            self.entryPointPath = entryPointPath
+            self.appName = appName
+            self.bundleIdentifier = bundleIdentifier
+            self.deploymentTarget = deploymentTarget
+            self.targetName = targetName
+        }
+    }
+
     public enum GenerationError: Error, LocalizedError, Sendable {
         case projectDirectoryUnavailable
         case noSwiftSources
@@ -35,11 +57,14 @@ public enum MobileAppManifestGenerator {
             case .projectDirectoryUnavailable:
                 "The selected project folder could not be read."
             case .noSwiftSources:
-                "No Swift source files were found. Add a Swift app target before generating the XTool configuration."
+                "No Swift source files were found. " +
+                "Add a Swift app target before generating the XTool configuration."
             case .noAppEntryPoint:
-                "XTool could not find an @main app entry point or a main.swift file. Add an app entry point, then complete project setup."
+                "XTool could not find an @main app entry point or a main.swift file. " +
+                "Add an app entry point, then complete project setup."
             case .entryPointSelectionRequired(let paths):
-                "This repository contains multiple app entry points. Choose the app you want to build: " + paths.joined(separator: ", ")
+                "This repository contains multiple app entry points. " +
+                "Choose the app you want to build: " + paths.joined(separator: ", ")
             case .invalidEntryPoint(let path):
                 "The selected entry point is not a discovered app entry point: \(path)"
             case .invalidAppName:
@@ -91,11 +116,13 @@ public enum MobileAppManifestGenerator {
         return try create(
             in: root,
             discovery: discovery,
-            entryPointPath: entryPoint.path,
-            appName: discovery.projectName,
-            bundleIdentifier: discovery.suggestedBundleIdentifier,
-            deploymentTarget: "16.0",
-            targetName: entryPoint.typeName
+            configuration: Configuration(
+                entryPointPath: entryPoint.path,
+                appName: discovery.projectName,
+                bundleIdentifier: discovery.suggestedBundleIdentifier,
+                deploymentTarget: "16.0",
+                targetName: entryPoint.typeName
+            )
         )
     }
 
@@ -203,23 +230,21 @@ public enum MobileAppManifestGenerator {
     public static func create(
         in root: URL,
         discovery: Discovery,
-        entryPointPath: String,
-        appName: String,
-        bundleIdentifier: String,
-        deploymentTarget: String,
-        targetName: String,
+        configuration: Configuration,
         overwriteExisting: Bool = false
     ) throws -> URL {
-        guard discovery.swiftSources.contains(entryPointPath),
-              let entryPoint = discovery.entryPoints.first(where: { $0.path == entryPointPath }) else {
-            throw GenerationError.invalidEntryPoint(entryPointPath)
+        guard discovery.swiftSources.contains(configuration.entryPointPath),
+              let entryPoint = discovery.entryPoints.first(
+                where: { $0.path == configuration.entryPointPath }
+              ) else {
+            throw GenerationError.invalidEntryPoint(configuration.entryPointPath)
         }
 
-        let requestedAppName = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let requestedAppName = configuration.appName.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanAppName = sanitizeName(requestedAppName, fallback: discovery.projectName)
-        let cleanBundleIdentifier = bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanTargetName = sanitizeName(targetName, fallback: entryPoint.typeName)
-        let cleanDeploymentTarget = deploymentTarget.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanBundleIdentifier = configuration.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanTargetName = sanitizeName(configuration.targetName, fallback: entryPoint.typeName)
+        let cleanDeploymentTarget = configuration.deploymentTarget.trimmingCharacters(in: .whitespacesAndNewlines)
 
         do {
             try MobileAppManifest.validateName(cleanTargetName)
@@ -283,7 +308,8 @@ public enum MobileAppManifestGenerator {
         }
         let suffix = String(source[annotation.upperBound...])
         if let type = firstCapture(
-            #"(?s)^\s*(?:(?:@[A-Za-z_][A-Za-z0-9_.]*(?:\([^)]*\))?)\s*)*(?:(?:public|open|final)\s+)*(?:struct|class|enum)\s+([A-Za-z_][A-Za-z0-9_]*)"#,
+            #"(?s)^\s*(?:(?:@[A-Za-z_][A-Za-z0-9_.]*(?:\([^)]*\))?)\s*)*" +
+            #"(?:(?:public|open|final)\s+)*(?:struct|class|enum)\s+([A-Za-z_][A-Za-z0-9_]*)"#,
             in: suffix
         ) {
             return sanitizeName(type, fallback: "App")
