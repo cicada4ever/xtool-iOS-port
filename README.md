@@ -2,7 +2,7 @@
 
 An experimental port of [xtool](https://github.com/xtool-org/xtool) that moves a real iOS app build pipeline **onto iPhone and iPad**.
 
-This repository is no longer just the upstream desktop xtool project. Its main focus is **XTool Mobile**: a SwiftUI IDE and build environment that can edit projects, invoke an embedded Swift/Clang compiler stack in-process, link arm64 iOS applications, and export unsigned IPAs without launching Xcode or desktop compiler subprocesses on the device.
+This repository's main focus is **XTool Mobile**, a focused iPhone and iPad IPA builder. It imports prepared projects from GitHub or Files, invokes the existing embedded Swift/Clang compiler stack in-process, links arm64 iOS applications, and exports unsigned IPAs without launching Xcode or desktop compiler subprocesses on the device.
 
 > [!IMPORTANT]
 > XTool Mobile is an experimental developer tool, not a complete Xcode replacement. The on-device build path works from an explicit `xtool-mobile.json` build graph. Arbitrary SwiftPM resolution, code signing, several Apple build tools, and some advanced project types still require a host or an external tool.
@@ -11,7 +11,6 @@ This repository is no longer just the upstream desktop xtool project. Its main f
 
 | Area | Current state |
 | --- | --- |
-| Swift editing / project workspace | Implemented |
 | On-device Swift compilation | Implemented through the embedded compiler engine |
 | On-device C / Objective-C / C++ compilation | Implemented through the embedded Clang frontend |
 | arm64 iOS Mach-O linking | Implemented with in-process LLD |
@@ -20,8 +19,7 @@ This repository is no longer just the upstream desktop xtool project. Its main f
 | Unsigned `.app` + `.ipa` packaging | Implemented |
 | Persistent build logs / interrupted-build recovery | Implemented |
 | Module cache | Implemented |
-| GitHub repository browser / branch import / pull / commit push | Implemented through the GitHub API; project working files stay local, but there is no local `.git` object database |
-| ChatGPT / Codex assistant UI | Implemented as a client for a separately hosted Codex app-server |
+| GitHub project import | Implemented through the GitHub API; public repositories need no sign-in, private repositories use a fine-grained token |
 | On-device code signing / provisioning | **Not performed by the mobile build pipeline** |
 | Arbitrary `Package.swift` evaluation and dependency fetching | **Not yet available on-device** |
 | SwiftPM plugins / macro executables | **Not yet available on-device** |
@@ -54,17 +52,17 @@ libXToolCompilerEngine.dylib
 arm64 iOS objects → linked app → Payload/<App>.app → unsigned IPA
 ```
 
-The native compiler engine is deliberately separate from the SwiftUI app. Swift/LLVM is expensive to build, so a working `libXToolCompilerEngine.dylib` can be reused while the IDE and build-planning code are rebuilt much more quickly.
+The native compiler engine is deliberately separate from the SwiftUI app. Swift/LLVM is expensive to build, so a working `libXToolCompilerEngine.dylib` can be reused while the app interface and build-planning code are rebuilt much more quickly.
 
 ## On-device workflow
 
 A normal mobile project workflow is:
 
-1. Open or import a project containing `xtool-mobile.json`.
-2. Edit Swift or supported native source files in the XTool Mobile workspace.
-3. Choose **Build Unsigned IPA** or use `Command-B`.
+1. Import a GitHub repository or choose a project folder in Files.
+2. Make sure it contains a valid `xtool-mobile.json` build graph.
+3. Tap **Build IPA**.
 4. XTool compiles targets in dependency order, links the executable, assembles the app bundle, copies resources, and packages `Payload/` as an IPA.
-5. Export the unsigned IPA through Files/share sheet.
+5. Tap **Export IPA** to save or share the unsigned IPA.
 6. Sign/install it using your existing iOS signing workflow.
 
 Each build gets its own output directory and persistent `build.log`. Compiler and linker stderr are captured to disk so an interrupted build can show the last recorded stage after XTool is reopened. Failed builds do not publish an IPA.
@@ -127,22 +125,19 @@ The exporter uses information from a successful host build instead of pretending
 
 See [`docs/mobile-project-builds.md`](docs/mobile-project-builds.md) for the detailed project schema, SwiftPM export flow, runtime requirements, and current limitations.
 
-## IDE features
+## App interface
 
-XTool Mobile includes more than the compiler pipeline. The current workspace contains:
+The iOS app is intentionally limited to the steps needed to produce an IPA:
 
-- Swift-oriented code editing with syntax highlighting, lexical suggestions, find/replace, project search, diagnostic underlines, split editors, and keyboard shortcuts.
-- An adaptive SwiftUI workspace: compact iPhone layouts use native navigation and toolbars with sheet-based Files, Inspector, and Console panels; wider layouts retain the resizable multi-pane workspace.
-- Project file/folder creation, rename/move, project trash with undo, build history, issue navigation, cache management, and IPA/log export.
-- GitHub public repository import plus authenticated access using a fine-grained token or an optional OAuth device-flow configuration.
-- Snapshot-based pulls that preserve local edits when possible and stop on detected local/remote conflicts.
-- A ChatGPT/Codex assistant panel that can review selected project files and propose changes for local approval.
+- Select a prepared project from GitHub or Files.
+- See whether the bundled compiler and iOS SDK/runtime are ready.
+- Build the unsigned IPA and follow its progress.
+- Review the build log when something fails.
+- Export the generated IPA through the iOS document exporter.
 
-The GitHub integration is **not a full local Git implementation**. XTool stores the complete supported working-tree snapshot and sync baseline inside the app, then uses GitHub's Git database API for pulls and commits. It does not keep a local `.git` object database, provide offline commit history or merges, resolve submodules, or materialize Git LFS content. Imports remain limited to 2,000 regular files and 200 MB total (20 MB per file).
+There is no in-app source editor, assistant, project manager, code search, or developer-probe workspace. GitHub import supports public repositories without signing in and private repositories through a fine-grained personal access token. Imported repositories are local project snapshots; this is not a full local Git client.
 
-The assistant also does **not** embed Codex inside the mobile app. It speaks the Codex app-server protocol to a separately running trusted host. Proposed edits are reviewed and applied locally by XTool Mobile.
-
-See [`docs/mobile-ide-features.md`](docs/mobile-ide-features.md) for connection setup, security boundaries, GitHub behavior, and UI limits.
+`xtool-mobile.json` is required for on-device builds. A normal `Package.swift` file alone is not sufficient; SwiftPM projects need host preparation first. See [the mobile project build guide](docs/mobile-project-builds.md).
 
 ## Compiler engine
 
@@ -193,14 +188,14 @@ The important current boundaries are:
 ## Repository layout
 
 ```text
-Sources/XToolMobileApp/     SwiftUI IDE and workspace UI
+Sources/XToolMobileApp/     focused SwiftUI IPA-builder UI
 Sources/XToolMobileCore/    mobile build graph, compiler bridge, SDK/runtime,
                             packaging, recovery and workspace support
 CompilerEngine/             embedded Swift/Clang/LLVM compiler boundary
 Artifacts/compiler-engine/  reusable packaged compiler-engine artifact
 WindowsTCCBackend/          experimental TinyCC x86-64 PE backend
 WindowsBackend/             experimental Windows-related native backend work
-docs/                       mobile build + IDE documentation
+docs/                       mobile build and project-format documentation
 Documentation/              upstream/DocC documentation and port notes
 scripts/                    host bootstrap, runtime, compiler and packaging tools
 xtool-mobile.json           XTool Mobile's own mobile build manifest
