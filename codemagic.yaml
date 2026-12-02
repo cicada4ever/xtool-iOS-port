@@ -58,6 +58,7 @@ workflows:
           CONFIGURATION="$CONFIGURATION" \
           TRIPLE="$TRIPLE" \
           XTOOL_COMPILER_JOBS="$XTOOL_COMPILER_JOBS" \
+            DARWIN_SDK_ROOT="$(dirname "$(xcode-select -p)")" \
             bash scripts/build-xtool-mobile-one-shot.sh
 
       - name: Verify exported IPA
