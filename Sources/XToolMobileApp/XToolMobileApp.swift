@@ -138,7 +138,9 @@ private struct IPABuilderView: View {
 
             NavigationStack {
                 gatedWorkspace(title: "Preview") {
-                    PreviewCanvasView()
+                    PreviewCanvasView {
+                        selectedTab = .build
+                    }
                 }
                 .toolbar(.hidden, for: .navigationBar)
             }
