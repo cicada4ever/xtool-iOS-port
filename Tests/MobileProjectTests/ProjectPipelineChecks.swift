@@ -77,6 +77,45 @@ private final class RecordingCompiler: MobileProjectCompiler, @unchecked Sendabl
         let ipaData = try Data(contentsOf: output.ipaURL)
         try require(ipaData.starts(with: [0x50, 0x4b, 0x03, 0x04]), "ZIP archive written")
         try require(ipaData.range(of: Data("Payload/HelloApp.app/Info.plist".utf8)) != nil, "IPA payload layout")
+
+        let iconFixtureDirectory = root.appendingPathComponent("AppIconFixture", isDirectory: true)
+        try fm.createDirectory(at: iconFixtureDirectory, withIntermediateDirectories: true)
+        let iconNames = [
+            "XToolCustomIcon60@2x.png",
+            "XToolCustomIcon60@3x.png",
+            "XToolCustomIcon76.png",
+            "XToolCustomIcon76@2x.png",
+            "XToolCustomIcon83.5@2x.png",
+            "XToolCustomIcon1024.png",
+        ]
+        let iconFiles = try iconNames.map { name -> MobileIPAFile in
+            let url = iconFixtureDirectory.appendingPathComponent(name)
+            try Data("PNG fixture: \\(name)".utf8).write(to: url)
+            return MobileIPAFile(sourceURL: url, relativePath: name)
+        }
+        let iconBuild = try MobileProjectBuilder.build(
+            project: project,
+            toolchain: toolchain,
+            engine: RecordingCompiler(),
+            outputDirectory: root.appendingPathComponent("IconSuccess"),
+            appIcon: MobileAppIconAssets(files: iconFiles, iconFileNames: iconNames)
+        )
+        let iconIPAData = try Data(contentsOf: iconBuild.ipaURL)
+        try require(
+            iconIPAData.range(of: Data("Payload/HelloApp.app/XToolCustomIcon60@2x.png".utf8)) != nil,
+            "selected app icon PNG is embedded in the app bundle"
+        )
+        try require(
+            iconIPAData.range(of: Data("Payload/HelloApp.app/XToolCustomIcon1024.png".utf8)) != nil,
+            "large app icon PNG is embedded in the app bundle"
+        )
+        for plistKey in ["CFBundleIcons", "CFBundleIcons~ipad", "CFBundlePrimaryIcon", "CFBundleIconFiles"] {
+            try require(iconIPAData.range(of: Data(plistKey.utf8)) != nil, "generated Info.plist contains \\(plistKey)")
+        }
+        for iconName in iconNames {
+            try require(iconIPAData.range(of: Data(iconName.utf8)) != nil, "Info.plist references \\(iconName)")
+        }
+
         let buildLog = try String(contentsOf: output.logURL, encoding: .utf8)
         try require(buildLog.contains(runtime.path) && buildLog.contains("Linker arguments:"), "log runtime selection and linker job")
         let recoveredSuccess = try MobileBuildLogRecovery.latest(in: root.appendingPathComponent("Success"))
