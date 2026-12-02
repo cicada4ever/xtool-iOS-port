@@ -507,6 +507,35 @@ struct IDEGitHubView: View {
     @State private var showingAccountOptions = false
     @State private var repositorySearch = ""
 
+    private var normalizedRepository: String {
+        repository.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var usesListedRepository: Bool {
+        !client.selectedRepository.isEmpty &&
+        client.selectedRepository.caseInsensitiveCompare(normalizedRepository) == .orderedSame
+    }
+
+    private var importBranch: String {
+        usesListedRepository ? client.selectedBranch : branch
+    }
+
+    private var canImport: Bool {
+        guard !normalizedRepository.isEmpty else { return false }
+        if usesListedRepository {
+            return !client.loadingBranches && !client.selectedBranch.isEmpty
+        }
+        return true
+    }
+
+    private var filteredRepositories: [IDEGitHubClient.Repository] {
+        guard !repositorySearch.isEmpty else { return client.repositories }
+        return client.repositories.filter {
+            $0.fullName.localizedCaseInsensitiveContains(repositorySearch) ||
+            $0.description.localizedCaseInsensitiveContains(repositorySearch)
+        }
+    }
+
     var body: some View {
         Form {
             Section("Repository") {
@@ -518,71 +547,27 @@ struct IDEGitHubView: View {
                 TextField("Branch (optional)", text: $branch)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-
-                Button(action: importRepository) {
-                    HStack(alignment: .center, spacing: 8) {
-                        Image(systemName: "arrow.down.circle.fill")
-                            .font(.body.weight(.semibold))
-                            .frame(width: 20, height: 20)
-                        Text("Import project")
-                            .font(.body.weight(.semibold))
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 22, alignment: .center)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(client.busy || repository.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-                Text("Public repositories can be imported without signing in.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
 
-
             if !client.account.isEmpty {
-                Section("Your repositories") {
-                    HStack {
-                        Label("@\(client.account)", systemImage: "checkmark.seal.fill")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.green)
-                        Spacer()
-                        Button {
-                            Task { await client.loadRepositories() }
-                        } label: {
-                            if client.loadingRepositories {
-                                ProgressView()
-                                    .controlSize(.small)
-                            } else {
-                                Label("Refresh", systemImage: "arrow.clockwise")
-                            }
-                        }
-                        .disabled(client.loadingRepositories || client.busy)
-                    }
-
-                    TextField("Filter repositories", text: $repositorySearch)
+                Section {
+                    TextField("Search repositories", text: $repositorySearch)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
 
-                    if !client.repositories.isEmpty &&
-                       !client.repositories.contains(where: \.isPrivate) {
-                        Label(
-                            "No private repositories are visible to this token. Check its repository access on GitHub.",
-                            systemImage: "lock"
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    }
-
                     if client.repositories.isEmpty {
-                        Text(client.loadingRepositories ? "Loading repositories…" : "No repositories loaded. Tap Refresh.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        if client.loadingRepositories {
+                            HStack {
+                                ProgressView()
+                                Text("Loading repositories")
+                                    .foregroundStyle(.secondary)
+                            }
+                        } else {
+                            Text("No repositories found")
+                                .foregroundStyle(.secondary)
+                        }
                     } else {
-                        ForEach(client.repositories.filter {
-                            repositorySearch.isEmpty ||
-                            $0.fullName.localizedCaseInsensitiveContains(repositorySearch) ||
-                            $0.description.localizedCaseInsensitiveContains(repositorySearch)
-                        }) { item in
+                        ForEach(filteredRepositories) { item in
                             Button {
                                 repository = item.fullName
                                 branch = item.defaultBranch
@@ -594,39 +579,53 @@ struct IDEGitHubView: View {
                                 }
                             } label: {
                                 HStack(spacing: 10) {
-                                    Image(systemName: item.isPrivate ? "lock.fill" : "globe")
+                                    Image(systemName: item.isPrivate ? "lock.fill" : "chevron.left.forwardslash.chevron.right")
+                                        .font(.subheadline)
                                         .foregroundStyle(.secondary)
                                         .frame(width: 22)
-                                    VStack(alignment: .leading, spacing: 3) {
+
+                                    VStack(alignment: .leading, spacing: 2) {
                                         Text(item.fullName)
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(.primary)
+                                            .lineLimit(1)
                                         if !item.description.isEmpty {
                                             Text(item.description)
                                                 .font(.caption)
                                                 .foregroundStyle(.secondary)
-                                                .lineLimit(2)
+                                                .lineLimit(1)
                                         }
-                                        Text(item.isPrivate ? "Private" : "Public")
-                                            .font(.caption2)
-                                            .foregroundStyle(.tertiary)
                                     }
+
                                     Spacer(minLength: 4)
+
                                     if client.selectedRepository == item.fullName {
                                         Image(systemName: "checkmark.circle.fill")
+                                            .font(.body)
                                             .foregroundStyle(.tint)
                                     }
                                 }
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 16))
+                            .listRowBackground(
+                                client.selectedRepository == item.fullName
+                                    ? Color.accentColor.opacity(0.08)
+                                    : Color.clear
+                            )
                         }
                     }
 
-                    if !client.selectedRepository.isEmpty {
+                    if usesListedRepository {
                         if client.loadingBranches {
-                            ProgressView("Loading branches…")
-                                .font(.caption)
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                    .controlSize(.small)
+                                Text("Loading branches")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
                         } else if !client.branches.isEmpty {
                             Picker("Branch", selection: $client.selectedBranch) {
                                 ForEach(client.branches, id: \.self) { value in
@@ -634,47 +633,39 @@ struct IDEGitHubView: View {
                                 }
                             }
                         }
-
+                    }
+                } header: {
+                    HStack {
+                        Text("Your repositories")
+                        Spacer()
                         Button {
-                            repository = client.selectedRepository
-                            branch = client.selectedBranch
-                            importRepository()
+                            Task { await client.loadRepositories() }
                         } label: {
-                            HStack(alignment: .center, spacing: 8) {
-                                Image(systemName: "arrow.down.circle.fill")
-                                    .font(.body.weight(.semibold))
-                                    .frame(width: 20, height: 20)
-                                Text("Import selected repository")
-                                    .font(.body.weight(.semibold))
+                            if client.loadingRepositories {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Image(systemName: "arrow.clockwise")
                             }
-                            .frame(maxWidth: .infinity, minHeight: 22, alignment: .center)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(
-                            client.busy ||
-                            client.loadingBranches ||
-                            client.selectedBranch.isEmpty
-                        )
+                        .disabled(client.loadingRepositories || client.busy)
+                        .accessibilityLabel("Refresh repositories")
                     }
                 }
             }
 
             Section {
-                DisclosureGroup("Private repositories and account access", isExpanded: $showingAccountOptions) {
+                DisclosureGroup("GitHub account", isExpanded: $showingAccountOptions) {
                     if !client.account.isEmpty {
                         Label("Connected as @\(client.account)", systemImage: "checkmark.seal.fill")
                             .foregroundStyle(.green)
+
                         Button("Sign out", role: .destructive) {
                             client.logout()
                         }
                         .disabled(client.busy)
-
-                        Text("If private repositories are missing, sign out and reconnect with a token that has access to All repositories (fine-grained) or the repo scope (classic). Organization approval may also be required.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
                     } else {
-                        SecureField("GitHub personal access token", text: $personalToken)
+                        SecureField("Personal access token", text: $personalToken)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
 
@@ -687,56 +678,80 @@ struct IDEGitHubView: View {
                                 }
                             }
                         }
-                        .buttonStyle(.bordered)
-                        .disabled(client.busy || personalToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(
+                            client.busy ||
+                            personalToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        )
 
-                        Text("For private repositories, create a fine-grained token with All repositories selected and Contents: Read access (Metadata: Read is also required). Alternatively, use a classic token with the repo scope. Organization owners may need to approve access. Your token is stored in iOS Keychain.")
+                        Text("Token is stored securely in iOS Keychain.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
 
-            Section("Status") {
+            if !client.lastError.isEmpty {
+                Section {
+                    Label(client.lastError, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                        .textSelection(.enabled)
+                }
+            }
+
+            if !client.credentialWarning.isEmpty {
+                Section {
+                    Text(client.credentialWarning)
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
+            }
+        }
+        .navigationTitle("GitHub")
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 8) {
                 if client.busy {
-                    VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
                         if client.downloadTotal > 0 {
                             ProgressView(
                                 value: Double(client.downloadCompleted),
                                 total: Double(client.downloadTotal)
                             )
-                            Text("\(client.downloadCompleted) of \(client.downloadTotal) sources")
-                                .font(.footnote.monospacedDigit())
+                            Text("\(client.downloadCompleted)/\(client.downloadTotal)")
+                                .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         } else {
                             ProgressView()
+                                .controlSize(.small)
                             Text(client.status)
-                                .font(.footnote)
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
+                                .lineLimit(1)
                         }
-                    }
-                    Button("Cancel import") {
-                        client.cancel()
-                    }
-                } else {
-                    Text(client.status)
-                        .foregroundStyle(.secondary)
-                }
-
-                if !client.credentialWarning.isEmpty {
-                    Text(client.credentialWarning)
+                        Spacer(minLength: 0)
+                        Button("Cancel", role: .cancel) {
+                            client.cancel()
+                        }
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                    }
                 }
 
-                if !client.lastError.isEmpty {
-                    Label(client.lastError, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                        .textSelection(.enabled)
+                Button(action: importRepository) {
+                    Label(
+                        client.busy ? "Importing…" : "Import project",
+                        systemImage: "arrow.down.circle.fill"
+                    )
+                    .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(client.busy || !canImport)
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .background(.regularMaterial)
         }
-        .navigationTitle("GitHub")
         .task {
             await client.restoreAccount()
             if !client.account.isEmpty {
@@ -746,6 +761,7 @@ struct IDEGitHubView: View {
     }
 
     private func importRepository() {
+        guard canImport else { return }
         guard let documentsDirectory = FileManager.default.urls(
             for: .documentDirectory,
             in: .userDomainMask
@@ -761,7 +777,7 @@ struct IDEGitHubView: View {
                 "GitHub-\(UUID().uuidString.prefix(8))",
                 isDirectory: true
             )
-            client.perform(repository: repository, branch: branch, root: root) { url in
+            client.perform(repository: normalizedRepository, branch: importBranch, root: root) { url in
                 onOpen(url)
             }
         } catch {
