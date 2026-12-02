@@ -1,0 +1,335 @@
+import Foundation
+
+/// Discovers a conventional SwiftUI app entry point and writes XTool's declarative
+/// mobile build manifest. It never evaluates Package.swift or runs project code.
+public enum MobileAppManifestGenerator {
+    public struct EntryPoint: Identifiable, Hashable, Sendable {
+        public let path: String
+        public let typeName: String
+
+        public var id: String { path }
+    }
+
+    public struct Discovery: Sendable {
+        public let projectName: String
+        public let suggestedBundleIdentifier: String
+        public let swiftSources: [String]
+        public let entryPoints: [EntryPoint]
+        public let frameworks: [String]
+        public let hasSwiftPackageManifest: Bool
+    }
+
+    public enum GenerationError: Error, LocalizedError, Sendable {
+        case projectDirectoryUnavailable
+        case noSwiftSources
+        case noAppEntryPoint
+        case entryPointSelectionRequired([String])
+        case invalidEntryPoint(String)
+        case invalidAppName
+        case invalidBundleIdentifier
+        case invalidDeploymentTarget
+
+        public var errorDescription: String? {
+            switch self {
+            case .projectDirectoryUnavailable:
+                "The selected project folder could not be read."
+            case .noSwiftSources:
+                "No Swift source files were found. Add a Swift app target before generating the XTool configuration."
+            case .noAppEntryPoint:
+                "XTool could not find an @main app entry point or a main.swift file. Add an app entry point, then complete project setup."
+            case .entryPointSelectionRequired(let paths):
+                "This repository contains multiple app entry points. Choose the app you want to build: " + paths.joined(separator: ", ")
+            case .invalidEntryPoint(let path):
+                "The selected entry point is not a discovered app entry point: \(path)"
+            case .invalidAppName:
+                "Use a valid app target name containing letters, numbers, and underscores."
+            case .invalidBundleIdentifier:
+                "Enter a bundle identifier such as com.example.myapp."
+            case .invalidDeploymentTarget:
+                "Enter an iOS deployment target of 16.0 or newer, for example 16.0."
+            }
+        }
+    }
+
+    private static let ignoredDirectoryNames: Set<String> = [
+        ".git", ".build", ".swiftpm", ".xtool", "build", "dist",
+        "deriveddata", "pods", "carthage", "node_modules", "vendor",
+        "vendors", "packages", "frameworks", "test", "tests", "uitests"
+    ]
+
+    private static let supportedAppleFrameworks: Set<String> = [
+        "AVFoundation", "ActivityKit", "ARKit", "AuthenticationServices",
+        "Charts", "CloudKit", "Combine", "CoreData", "CoreLocation",
+        "CoreML", "CoreMotion", "CryptoKit", "GameKit", "HealthKit",
+        "LocalAuthentication", "MapKit", "Metal", "MetalKit", "Network",
+        "Photos", "PhotosUI", "Security", "SceneKit", "SpriteKit",
+        "StoreKit", "SwiftUI", "UIKit", "UserNotifications", "Vision",
+        "WebKit", "WidgetKit", "Foundation"
+    ]
+
+    /// Creates a manifest only when one unambiguous app entry point can be inferred.
+    /// Returns nil when a manifest already exists.
+    @discardableResult
+    public static func createIfMissing(in root: URL) throws -> URL? {
+        let manifestURL = root.appendingPathComponent(MobileAppManifest.filename)
+        guard !FileManager.default.fileExists(atPath: manifestURL.path) else {
+            return nil
+        }
+
+        let discovery = try discover(in: root)
+        guard !discovery.swiftSources.isEmpty else {
+            throw GenerationError.noSwiftSources
+        }
+        guard !discovery.entryPoints.isEmpty else {
+            throw GenerationError.noAppEntryPoint
+        }
+        guard discovery.entryPoints.count == 1, let entryPoint = discovery.entryPoints.first else {
+            throw GenerationError.entryPointSelectionRequired(discovery.entryPoints.map(\.path))
+        }
+
+        return try create(
+            in: root,
+            discovery: discovery,
+            entryPointPath: entryPoint.path,
+            appName: discovery.projectName,
+            bundleIdentifier: discovery.suggestedBundleIdentifier,
+            deploymentTarget: "16.0",
+            targetName: entryPoint.typeName
+        )
+    }
+
+    /// Inspects Swift sources without executing the project or evaluating its package manifest.
+    public static func discover(in root: URL) throws -> Discovery {
+        let fileManager = FileManager.default
+        let standardizedRoot = root.standardizedFileURL
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: standardizedRoot.path, isDirectory: &isDirectory),
+              isDirectory.boolValue,
+              let enumerator = fileManager.enumerator(
+                  at: standardizedRoot,
+                  includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey],
+                  options: [.skipsHiddenFiles, .skipsPackageDescendants]
+              ) else {
+            throw GenerationError.projectDirectoryUnavailable
+        }
+
+        var swiftSources: [String] = []
+        var entryPoints: [EntryPoint] = []
+        var importedFrameworks = Set<String>(["Foundation", "SwiftUI", "UIKit"])
+        let packageManifestURL = standardizedRoot.appendingPathComponent("Package.swift")
+        let hasSwiftPackageManifest = fileManager.fileExists(atPath: packageManifestURL.path)
+        let rootPrefix = standardizedRoot.path.hasSuffix("/") ? standardizedRoot.path : standardizedRoot.path + "/"
+
+        for case let url as URL in enumerator {
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey])
+            if values?.isDirectory == true {
+                if ignoredDirectoryNames.contains(url.lastPathComponent.lowercased()) {
+                    enumerator.skipDescendants()
+                }
+                continue
+            }
+            guard values?.isRegularFile == true,
+                  url.pathExtension.lowercased() == "swift",
+                  !url.lastPathComponent.hasSuffix("Tests.swift"),
+                  !url.lastPathComponent.hasSuffix("Test.swift"),
+                  url.path.hasPrefix(rootPrefix) else {
+                continue
+            }
+
+            let relativePath = String(url.standardizedFileURL.path.dropFirst(rootPrefix.count))
+            swiftSources.append(relativePath)
+
+            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+                  data.count <= 4_000_000,
+                  let source = String(data: data, encoding: .utf8) else {
+                continue
+            }
+
+            importedFrameworks.formUnion(importedModules(in: source))
+
+            if containsAppEntryAnnotation(source) {
+                entryPoints.append(
+                    EntryPoint(path: relativePath, typeName: inferredTypeName(in: source, fallback: url.deletingPathExtension().lastPathComponent))
+                )
+            } else if url.lastPathComponent == "main.swift" {
+                entryPoints.append(
+                    EntryPoint(path: relativePath, typeName: sanitizeName(url.deletingPathExtension().lastPathComponent, fallback: "App"))
+                )
+            }
+        }
+
+        swiftSources.sort()
+        entryPoints.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+
+        let projectName = sanitizeName(standardizedRoot.lastPathComponent, fallback: "MyApp")
+        let bundleComponent = projectName.lowercased()
+        let bundleIdentifier = "com.example.\(bundleComponent)"
+
+        return Discovery(
+            projectName: projectName,
+            suggestedBundleIdentifier: bundleIdentifier,
+            swiftSources: swiftSources,
+            entryPoints: entryPoints,
+            frameworks: importedFrameworks
+                .intersection(supportedAppleFrameworks)
+                .sorted(),
+            hasSwiftPackageManifest: hasSwiftPackageManifest
+        )
+    }
+
+    /// Writes a manifest after the user resolves any ambiguous project metadata.
+    @discardableResult
+    public static func create(
+        in root: URL,
+        discovery: Discovery,
+        entryPointPath: String,
+        appName: String,
+        bundleIdentifier: String,
+        deploymentTarget: String,
+        targetName: String
+    ) throws -> URL {
+        guard discovery.swiftSources.contains(entryPointPath),
+              let entryPoint = discovery.entryPoints.first(where: { $0.path == entryPointPath }) else {
+            throw GenerationError.invalidEntryPoint(entryPointPath)
+        }
+
+        let cleanAppName = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanBundleIdentifier = bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanTargetName = sanitizeName(targetName, fallback: entryPoint.typeName)
+        let cleanDeploymentTarget = deploymentTarget.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        do {
+            try MobileAppManifest.validateName(cleanTargetName)
+        } catch {
+            throw GenerationError.invalidAppName
+        }
+        do {
+            try MobileAppManifest.validateBundleIdentifier(cleanBundleIdentifier)
+        } catch {
+            throw GenerationError.invalidBundleIdentifier
+        }
+
+        let versionParts = cleanDeploymentTarget.split(separator: ".", omittingEmptySubsequences: false)
+        guard (2...3).contains(versionParts.count),
+              versionParts.allSatisfy({ UInt($0) != nil }),
+              (UInt(versionParts.first ?? "0") ?? 0) >= 16 else {
+            throw GenerationError.invalidDeploymentTarget
+        }
+
+        let sourcePaths = discovery.swiftSources.filter { path in
+            !discovery.entryPoints.contains(where: { $0.path == path && $0.path != entryPoint.path })
+        }
+        var target = MobileAppManifest.Target(
+            name: cleanTargetName,
+            sources: sourcePaths,
+            parseAsLibrary: false
+        )
+        target.dependencies = []
+
+        var manifest = MobileAppManifest(
+            name: cleanAppName.isEmpty ? discovery.projectName : cleanAppName,
+            bundleIdentifier: cleanBundleIdentifier,
+            deploymentTarget: cleanDeploymentTarget,
+            executableTarget: cleanTargetName,
+            targets: [target]
+        )
+        manifest.frameworks = discovery.frameworks
+        manifest.shortVersion = "1.0.0"
+        manifest.buildVersion = "1"
+
+        _ = try manifest.allOrderedTargets()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(manifest)
+
+        let manifestURL = root.appendingPathComponent(MobileAppManifest.filename)
+        guard !FileManager.default.fileExists(atPath: manifestURL.path) else {
+            return manifestURL
+        }
+        try data.write(to: manifestURL, options: .atomic)
+        return manifestURL
+    }
+
+    private static func containsAppEntryAnnotation(_ source: String) -> Bool {
+        hasMatch(#"(?m)^\s*@(?:main|UIApplicationMain)\b"#, in: source)
+    }
+
+    private static func inferredTypeName(in source: String, fallback: String) -> String {
+        guard let annotation = firstMatchRange(#"(?m)^\s*@(?:main|UIApplicationMain)\b"#, in: source) else {
+            return sanitizeName(fallback, fallback: "App")
+        }
+        let suffix = String(source[annotation.upperBound...])
+        if let type = firstCapture(
+            #"(?s)^\s*(?:(?:@[A-Za-z_][A-Za-z0-9_.]*(?:\([^)]*\))?)\s*)*(?:(?:public|open|final)\s+)*(?:struct|class|enum)\s+([A-Za-z_][A-Za-z0-9_]*)"#,
+            in: suffix
+        ) {
+            return sanitizeName(type, fallback: "App")
+        }
+        return sanitizeName(fallback, fallback: "App")
+    }
+
+    private static func importedModules(in source: String) -> Set<String> {
+        let pattern = #"(?m)^\s*import\s+(?:(?:class|struct|enum|protocol)\s+)?([A-Za-z_][A-Za-z0-9_]*)"#
+        return Set(allCaptures(pattern, in: source))
+    }
+
+    private static func sanitizeName(_ value: String, fallback: String) -> String {
+        let scalars = value.unicodeScalars.map { scalar -> Character in
+            let isAllowed = (scalar.value >= 65 && scalar.value <= 90) ||
+                (scalar.value >= 97 && scalar.value <= 122) ||
+                (scalar.value >= 48 && scalar.value <= 57) ||
+                scalar == "_"
+            return isAllowed ? Character(scalar) : "_"
+        }
+        var result = String(scalars)
+        while result.contains("__") {
+            result = result.replacingOccurrences(of: "__", with: "_")
+        }
+        if result.isEmpty { result = fallback }
+        if let first = result.first, first.isNumber {
+            result = "App_" + result
+        }
+        return result
+    }
+
+    private static func hasMatch(_ pattern: String, in source: String) -> Bool {
+        firstMatchRange(pattern, in: source) != nil
+    }
+
+    private static func firstMatchRange(_ pattern: String, in source: String) -> Range<String.Index>? {
+        guard let expression = try? NSRegularExpression(pattern: pattern),
+              let match = expression.firstMatch(
+                  in: source,
+                  range: NSRange(source.startIndex..., in: source)
+              ),
+              let range = Range(match.range, in: source) else {
+            return nil
+        }
+        return range
+    }
+
+    private static func firstCapture(_ pattern: String, in source: String) -> String? {
+        guard let expression = try? NSRegularExpression(pattern: pattern),
+              let match = expression.firstMatch(
+                  in: source,
+                  range: NSRange(source.startIndex..., in: source)
+              ),
+              match.numberOfRanges > 1,
+              let range = Range(match.range(at: 1), in: source) else {
+            return nil
+        }
+        return String(source[range])
+    }
+
+    private static func allCaptures(_ pattern: String, in source: String) -> [String] {
+        guard let expression = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let range = NSRange(source.startIndex..., in: source)
+        return expression.matches(in: source, range: range).compactMap { match in
+            guard match.numberOfRanges > 1,
+                  let capture = Range(match.range(at: 1), in: source) else {
+                return nil
+            }
+            return String(source[capture])
+        }
+    }
+}
