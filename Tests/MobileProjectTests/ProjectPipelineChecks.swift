@@ -344,7 +344,7 @@ private func workspaceChecks(in root: URL) throws {
     let sourceOnlyRoot = root.appendingPathComponent("SourceOnly", isDirectory: true)
     let sourceOnlyDirectory = sourceOnlyRoot.appendingPathComponent("Sources", isDirectory: true)
     try fm.createDirectory(at: sourceOnlyDirectory, withIntermediateDirectories: true)
-    try "import SwiftUI\\n@main struct SourceOnlyApp: App { var body: some Scene { WindowGroup { Text(\\"Hello\\") } } }\\n"
+    try "import SwiftUI\n@main struct SourceOnlyApp: App { var body: some Scene { WindowGroup { Text(\"Hello\") } } }\n"
         .write(
             to: sourceOnlyDirectory.appendingPathComponent("SourceOnlyApp.swift"),
             atomically: true,
