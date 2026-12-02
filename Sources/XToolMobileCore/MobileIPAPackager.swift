@@ -15,6 +15,17 @@ public struct MobileIPAFile: Sendable {
     }
 }
 
+/// Pre-rendered PNG images and their bundle filenames for a selected iOS app icon.
+public struct MobileAppIconAssets: Sendable {
+    public let files: [MobileIPAFile]
+    public let iconFileNames: [String]
+
+    public init(files: [MobileIPAFile], iconFileNames: [String]) {
+        self.files = files
+        self.iconFileNames = iconFileNames
+    }
+}
+
 public struct MobileIPAConfiguration: Sendable {
     public let productName: String
     public let executableName: String
