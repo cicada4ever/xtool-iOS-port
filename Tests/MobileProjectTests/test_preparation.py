@@ -25,7 +25,7 @@ class PreparationTests(unittest.TestCase):
         bootstrap_script = (root / 'scripts/build-xtool-mobile-one-shot.sh').read_text()
 
         expected_match = re.search(
-            r'expectedBundledRuntimeRevision\\s*=\\s*"([^"]+)"',
+            r'expectedBundledRuntimeRevision\s*=\s*"([^"]+)"',
             prepared,
         )
         self.assertIsNotNone(expected_match, 'PreparedToolchain must declare its runtime revision')
