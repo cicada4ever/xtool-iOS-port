@@ -51,8 +51,6 @@ final class IDEGitHubClient: ObservableObject {
     @Published var lastError = ""
     @Published var credentialWarning = ""
     @Published var busy = false
-    @Published var userCode = ""
-    @Published var verificationURL: URL?
     @Published var account = ""
 
     private var restored = false
@@ -71,95 +69,6 @@ final class IDEGitHubClient: ObservableObject {
         let files: [String: Baseline]
     }
 
-    struct Repository: Identifiable, Hashable {
-        let fullName: String
-        let description: String
-        let isPrivate: Bool
-        let defaultBranch: String
-        var id: String { fullName }
-    }
-
-    struct LocalChange: Identifiable, Hashable {
-        let path: String
-        let kind: String
-        var id: String { path }
-    }
-
-    static func filesForPush(in root: URL) throws -> [String: Data] {
-        let fm = FileManager.default
-        guard let enumerator = fm.enumerator(
-            at: root,
-            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
-            options: []
-        ) else {
-            throw MobileProjectBuildError.invalid("Could not scan the local project.")
-        }
-
-        var localFiles: [String: Data] = [:]
-        var totalBytes = 0
-        for case let fileURL as URL in enumerator {
-            let relative = String(fileURL.path.dropFirst(root.path.count + 1))
-            if relative == ".xtool" || relative.hasPrefix(".xtool/") {
-                if relative == ".xtool" { enumerator.skipDescendants() }
-                continue
-            }
-            let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-            guard values.isRegularFile == true, values.isSymbolicLink != true else { continue }
-            let data = try Data(contentsOf: fileURL)
-            guard data.count <= 20_000_000 else {
-                throw MobileProjectBuildError.invalid("File exceeds the 20 MB push limit: \(relative)")
-            }
-            totalBytes += data.count
-            guard totalBytes <= 200_000_000, localFiles.count < 2000 else {
-                throw MobileProjectBuildError.invalid("Push supports up to 2,000 regular files / 200 MB.")
-            }
-            _ = try MobileWorkspaceTools.destination(relative, in: root)
-            localFiles[relative] = data
-        }
-        return localFiles
-    }
-
-    static func localChanges(in root: URL) -> [LocalChange] {
-        guard let checkout = checkout(in: root) else { return [] }
-        let fm = FileManager.default
-        guard let enumerator = fm.enumerator(
-            at: root,
-            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
-            options: []
-        ) else { return [] }
-
-        var found: [String: String] = [:]
-        for case let fileURL as URL in enumerator {
-            let path = String(fileURL.path.dropFirst(root.path.count + 1))
-            if path == ".xtool" || path.hasPrefix(".xtool/") {
-                if path == ".xtool" { enumerator.skipDescendants() }
-                continue
-            }
-            guard let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
-                  values.isRegularFile == true, values.isSymbolicLink != true,
-                  let data = try? Data(contentsOf: fileURL) else { continue }
-            let hash = Self.hash(data)
-            if let baseline = checkout.files[path] {
-                if baseline.hash != hash { found[path] = "Modified" }
-            } else {
-                found[path] = "Added"
-            }
-        }
-
-        for path in checkout.files.keys where found[path] == nil {
-            let file = root.appendingPathComponent(path)
-            if !fm.fileExists(atPath: file.path) {
-                found[path] = "Deleted"
-            }
-        }
-        return found.map { LocalChange(path: $0.key, kind: $0.value) }
-            .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
-    }
-
-    @Published var repositories: [Repository] = []
-    @Published var branches: [String] = []
-    @Published var selectedBranch = ""
-
     static func checkout(in root: URL) -> Checkout? {
         (try? Data(contentsOf: root.appendingPathComponent(".xtool/github.json")))
             .flatMap { try? JSONDecoder().decode(Checkout.self, from: $0) }
@@ -176,13 +85,6 @@ final class IDEGitHubClient: ObservableObject {
     private func apiURL(_ path: String) throws -> URL {
         guard let url = URL(string: "https://api.github.com/" + path) else {
             throw MobileProjectBuildError.invalid("GitHub API returned an invalid request path.")
-        }
-        return url
-    }
-
-    private func oauthURL(_ path: String) throws -> URL {
-        guard let url = URL(string: "https://github.com/" + path) else {
-            throw MobileProjectBuildError.invalid("GitHub sign-in returned an invalid request path.")
         }
         return url
     }
@@ -207,129 +109,6 @@ final class IDEGitHubClient: ObservableObject {
         }
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw MobileProjectBuildError.invalid("Unexpected GitHub response")
-        }
-        return object
-    }
-
-    private func apiArray(_ path: String) async throws -> [[String: Any]] {
-        var request = URLRequest(url: try apiURL(path))
-        request.timeoutInterval = 45
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        if !token.isEmpty {
-            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
-        }
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            let http = response as? HTTPURLResponse
-            throw MobileProjectBuildError.invalid(
-                MobileConnectionSettings.githubFailure(
-                    status: http?.statusCode ?? 0,
-                    rateLimited: http?.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0"
-                )
-            )
-        }
-        guard let values = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
-            throw MobileProjectBuildError.invalid("Unexpected GitHub list response")
-        }
-        return values
-    }
-
-    private func apiWrite(_ path: String, method: String, body: [String: Any]) async throws -> [String: Any] {
-        var request = URLRequest(url: try apiURL(path))
-        request.httpMethod = method
-        request.timeoutInterval = 60
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if !token.isEmpty {
-            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
-        }
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            let http = response as? HTTPURLResponse
-            throw MobileProjectBuildError.invalid(
-                MobileConnectionSettings.githubFailure(
-                    status: http?.statusCode ?? 0,
-                    rateLimited: http?.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0"
-                )
-            )
-        }
-        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw MobileProjectBuildError.invalid("Unexpected GitHub write response")
-        }
-        return object
-    }
-
-    func loadRepositories(query: String = "") async {
-        guard !busy else { return }
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        status = "Loading repositories…"
-        do {
-            let values: [[String: Any]]
-            if query.isEmpty {
-                guard !account.isEmpty else {
-                    repositories = []
-                    status = "Sign in to browse your repositories, or search public repositories by name."
-                    return
-                }
-                values = try await apiArray("user/repos?per_page=100&sort=updated&direction=desc")
-            } else {
-                let searchCharacters = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
-                let encoded = query.addingPercentEncoding(withAllowedCharacters: searchCharacters) ?? query
-                let result = try await api("search/repositories?q=\(encoded)&per_page=50&sort=updated")
-                values = result["items"] as? [[String: Any]] ?? []
-            }
-            repositories = values.compactMap { item in
-                guard let fullName = item["full_name"] as? String else { return nil }
-                return Repository(
-                    fullName: fullName,
-                    description: item["description"] as? String ?? "",
-                    isPrivate: item["private"] as? Bool ?? false,
-                    defaultBranch: item["default_branch"] as? String ?? "main"
-                )
-            }
-            status = "Found \(repositories.count) repositories."
-        } catch {
-            lastError = String(describing: error)
-            status = "Could not load repositories"
-        }
-    }
-
-    func selectRepository(_ fullName: String, defaultBranch: String? = nil) async {
-        let parts = fullName.split(separator: "/")
-        guard parts.count == 2 else { return }
-        status = "Loading branches…"
-        do {
-            let values = try await apiArray(
-                "repos/\(component(String(parts[0])))/\(component(String(parts[1])))/branches?per_page=100"
-            )
-            branches = values.compactMap { $0["name"] as? String }.sorted()
-            selectedBranch = defaultBranch.flatMap { branches.contains($0) ? $0 : nil } ?? branches.first ?? "main"
-            status = "Choose a branch, then import the repository."
-        } catch {
-            branches = []
-            lastError = String(describing: error)
-            status = "Could not load branches"
-        }
-    }
-
-    private func oauth(_ path: String, fields: [String: String]) async throws -> [String: Any] {
-        var request = URLRequest(url: try oauthURL(path))
-        request.httpMethod = "POST"
-        request.timeoutInterval = 30
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request.httpBody = Data(
-            fields.sorted(by: { $0.key < $1.key })
-                .map { component($0.key) + "=" + component($0.value) }
-                .joined(separator: "&").utf8
-        )
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse,
-              (200..<300).contains(http.statusCode),
-              let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw MobileProjectBuildError.invalid("GitHub sign-in request failed")
         }
         return object
     }
@@ -379,82 +158,8 @@ final class IDEGitHubClient: ObservableObject {
         }
     }
 
-    func login(clientID input: String) {
-        let clientID = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !busy else { return }
-        guard !clientID.isEmpty else {
-            status = "Enter an OAuth app client ID with Device Flow enabled, or use a personal access token."
-            return
-        }
-        busy = true
-        lastError = ""
-        operation = Task {
-            defer {
-                busy = false
-                userCode = ""
-                verificationURL = nil
-            }
-            do {
-                let start = try await oauth("login/device/code", fields: ["client_id": clientID, "scope": "repo"])
-                guard let device = start["device_code"] as? String,
-                      let code = start["user_code"] as? String,
-                      let uri = start["verification_uri"] as? String,
-                      let url = URL(string: uri),
-                      url.scheme == "https", url.host == "github.com" else {
-                    throw MobileProjectBuildError.invalid(
-                        "GitHub could not start device sign-in (\(start["error"] as? String ?? "invalid response")). Check your OAuth client ID and enable Device Flow, or use a personal access token."
-                    )
-                }
-                userCode = code
-                verificationURL = url
-                status = "Enter the code on GitHub, then return here."
-                var interval = max(5, start["interval"] as? Int ?? 5)
-                let expires = Date().addingTimeInterval(Double(start["expires_in"] as? Int ?? 900))
-                while Date() < expires {
-                    try await Task.sleep(nanoseconds: UInt64(interval) * 1_000_000_000)
-                    let result = try await oauth(
-                        "login/oauth/access_token",
-                        fields: [
-                            "client_id": clientID,
-                            "device_code": device,
-                            "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
-                        ]
-                    )
-                    if let accessToken = result["access_token"] as? String {
-                        try await useToken(accessToken)
-                        return
-                    }
-                    switch result["error"] as? String {
-                    case "authorization_pending":
-                        continue
-                    case "slow_down":
-                        interval += 5
-                    default:
-                        throw MobileProjectBuildError.invalid(
-                            "GitHub sign-in ended: \(result["error"] as? String ?? "unknown response")"
-                        )
-                    }
-                }
-                status = "Sign-in code expired. Start again."
-            } catch is CancellationError {
-                status = "Cancelled"
-            } catch {
-                lastError = String(describing: error)
-                status = "GitHub action failed"
-            }
-        }
-    }
-
     func cancel() {
         operation?.cancel()
-    }
-
-    func usePublicAccess() {
-        guard !busy else { return }
-        token = ""
-        account = ""
-        lastError = ""
-        status = "Public access for this session. Saved token remains in Keychain."
     }
 
     func logout() {
