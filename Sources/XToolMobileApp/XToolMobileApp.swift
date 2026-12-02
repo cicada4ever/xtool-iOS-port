@@ -153,7 +153,7 @@ private struct IPABuilderView: View {
                                 }
                                 .accessibilityLabel("Share build report")
                             }
-                            Button("Done") { showingBuildLog = false }
+                            Button("Done") { showingPreviousBuild = false }
                         }
                     }
                 }
