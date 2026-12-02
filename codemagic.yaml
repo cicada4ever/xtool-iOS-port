@@ -34,6 +34,24 @@ workflows:
           cmake --version
           ninja --version
 
+      - name: Prepare unlocked keychain for SwiftPM
+        script: |
+          set -euo pipefail
+          # SwiftPM's GitHub credential lookup fails with errSecInteractionNotAllowed
+          # when the CI login keychain is unavailable/locked. Use an empty,
+          # unlocked ephemeral keychain; public GitHub dependencies need no token.
+          KEYCHAIN_PATH="$HOME/Library/Keychains/xtool-ci.keychain-db"
+          KEYCHAIN_PASSWORD="$(/usr/bin/openssl rand -hex 32)"
+          if security list-keychains -d user | grep -Fq "$KEYCHAIN_PATH"; then
+            security delete-keychain "$KEYCHAIN_PATH" || true
+          fi
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH"
+          security default-keychain -d user -s "$KEYCHAIN_PATH"
+          security show-keychain-info "$KEYCHAIN_PATH"
+
       - name: Build XTool Mobile and package unsigned IPA
         script: |
           set -euo pipefail
