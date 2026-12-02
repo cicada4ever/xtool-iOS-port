@@ -79,6 +79,15 @@ struct MobileAppManifestSetupView: View {
                                 Text(path).tag(path)
                             }
                         }
+                        .onChange(of: entryPointPath) { selectedPath in
+                            if let entryPoint = discovery.entryPoints.first(where: { $0.path == selectedPath }) {
+                                targetName = entryPoint.typeName
+                            } else {
+                                targetName = URL(fileURLWithPath: selectedPath)
+                                    .deletingPathExtension()
+                                    .lastPathComponent
+                            }
+                        }
                         Text(
                             "No entry point was detected automatically. Choose the Swift " +
                             "file that contains your app's @main declaration."
