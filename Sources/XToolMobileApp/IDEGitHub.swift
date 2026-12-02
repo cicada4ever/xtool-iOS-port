@@ -801,7 +801,7 @@ final class IDEGitHubClient: ObservableObject {
             files: nextFiles
         )
         let metadataURL = root.appendingPathComponent(".xtool/github.json")
-        try fm.createDirectory(at: metadataURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: metadataURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(metadata).write(to: metadataURL, options: .atomic)
         status = "Pushed \(changed.count) changed file(s) in commit \(commitSHA.prefix(8))."
     }
