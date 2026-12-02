@@ -340,6 +340,24 @@ private func workspaceChecks(in root: URL) throws {
         do { try action() } catch { return }
         throw NSError(domain: "TEST FAILED: " + message, code: 1)
     }
+
+    let sourceOnlyRoot = root.appendingPathComponent("SourceOnly", isDirectory: true)
+    let sourceOnlyDirectory = sourceOnlyRoot.appendingPathComponent("Sources", isDirectory: true)
+    try fm.createDirectory(at: sourceOnlyDirectory, withIntermediateDirectories: true)
+    try "import SwiftUI\\n@main struct SourceOnlyApp: App { var body: some Scene { WindowGroup { Text(\\"Hello\\") } } }\\n"
+        .write(
+            to: sourceOnlyDirectory.appendingPathComponent("SourceOnlyApp.swift"),
+            atomically: true,
+            encoding: .utf8
+        )
+    try MobileProject(root: sourceOnlyRoot).validate()
+
+    let emptyProjectRoot = root.appendingPathComponent("EmptyProject", isDirectory: true)
+    try fm.createDirectory(at: emptyProjectRoot, withIntermediateDirectories: true)
+    do {
+        try MobileProject(root: emptyProjectRoot).validate()
+        throw NSError(domain: "TEST FAILED: empty folder was accepted as a project", code: 1)
+    } catch MobileBuildBackendError.backendUnavailable { }
     try swiftShimChecks(in: root.appendingPathComponent("shim-tests"))
     let endpoint = try MobileConnectionSettings.codexEndpoint("  https://host.example:8443/codex  ")
     try require(endpoint.scheme == "wss" && endpoint.port == 8443 && endpoint.path == "/codex", "pasted HTTPS proxy address normalizes to secure WebSocket")
