@@ -9,7 +9,8 @@ workflows:
     max_build_duration: 120
 
     environment:
-      xcode: latest
+      # Keep the host compiler aligned with the embedded SwiftDriver/runtime (Swift 6.3.2).
+      xcode: "26.5"
       vars:
         CONFIGURATION: release
         TRIPLE: arm64-apple-ios
