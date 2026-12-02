@@ -36,15 +36,13 @@ private struct ProminentGlassButtonModifier: ViewModifier {
     }
 }
 
-private struct LiquidGlassCapsuleModifier: ViewModifier {
+private struct GlassButtonModifier: ViewModifier {
+    @ViewBuilder
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in: Capsule())
+            content.buttonStyle(.glass)
         } else {
-            content.background(
-                Color(uiColor: .tertiarySystemGroupedBackground),
-                in: Capsule()
-            )
+            content.buttonStyle(.bordered)
         }
     }
 }
@@ -312,8 +310,7 @@ private struct IPABuilderView: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                     }
-                    .buttonStyle(.plain)
-                    .modifier(LiquidGlassCapsuleModifier())
+                    .modifier(GlassButtonModifier())
                     .disabled(isBuildingProject)
                     .accessibilityLabel("Version \(formattedAppVersion)")
                 }
