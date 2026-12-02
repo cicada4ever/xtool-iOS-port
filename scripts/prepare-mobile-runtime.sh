@@ -7,7 +7,7 @@ TOOLCHAIN="$DEVELOPER/Toolchains/XcodeDefault.xctoolchain"
 OUT_ROOT="${1:-$PWD/.build/XToolMobileRuntime}"
 OUT_DEVELOPER="$OUT_ROOT/Developer"
 ARCHIVE="$OUT_ROOT.tar"
-RUNTIME_REV="swift-sdk-v8-xcrun-resolved-swift-shims-pax-bsdtar-v4"
+RUNTIME_REV="swift-sdk-v9-sdk-shims-first-pax-bsdtar-v5"
 REQUIRED_HOST_SWIFT="6.3.2"
 
 if [[ ! -d "$DEVELOPER/Platforms/iPhoneOS.platform" ]]; then
