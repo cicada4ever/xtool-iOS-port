@@ -544,7 +544,7 @@ private struct IPABuilderView: View {
             }
             .modifier(ProminentGlassButtonModifier())
             .controlSize(.large)
-            .disabled(project == nil || isBuildingProject)
+            .disabled(isBuildingProject)
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
