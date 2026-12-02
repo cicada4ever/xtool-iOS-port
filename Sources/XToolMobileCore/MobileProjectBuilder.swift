@@ -496,6 +496,10 @@ public enum MobileProjectBuilder {
             }
 
             if let appIcon {
+                // A project prepared by Xcode may carry a CFBundleIconName that
+                // points to an asset catalog. Custom PNGs are bundled directly,
+                // so make the explicit CFBundleIconFiles entries authoritative.
+                extraPlist.removeValue(forKey: "CFBundleIconName")
                 let primaryIcon: [String: Any] = [
                     "CFBundleIconFiles": appIcon.iconFileNames,
                     "UIPrerenderedIcon": false,
