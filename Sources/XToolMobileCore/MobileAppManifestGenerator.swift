@@ -176,8 +176,12 @@ public enum MobileAppManifestGenerator {
         entryPoints.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
 
         let projectName = sanitizeName(standardizedRoot.lastPathComponent, fallback: "MyApp")
-        var bundleComponent = projectName.lowercased().replacingOccurrences(of: "_", with: "-")
-        if let first = bundleComponent.first, first.isNumber {
+        var bundleComponent = projectName.lowercased()
+            .replacingOccurrences(of: "_", with: "-")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        if bundleComponent.isEmpty {
+            bundleComponent = "myapp"
+        } else if let first = bundleComponent.first, first.isNumber || first == "-" {
             bundleComponent = "app-" + bundleComponent
         }
         let bundleIdentifier = "com.example.\(bundleComponent)"
