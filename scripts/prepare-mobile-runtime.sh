@@ -423,10 +423,9 @@ if command -v tar >/dev/null 2>&1; then
   (
     cd "$(dirname "$OUT_ROOT")"
     # Apple SDKs contain individual filenames longer than classic USTAR's
-    # 100-byte name field. PAX stores those paths in extended headers while
-    # keeping the archive dependency-free and readable by xtool's tiny extractor.
-    tar --format=pax \
-      --pax-option=delete=atime,delete=ctime \
+    # 100-byte name field. Use macOS bsdtar's supported PAX format and disable
+    # AppleDouble metadata so the archive stays readable by xtool's extractor.
+    COPYFILE_DISABLE=1 tar --format=pax --no-mac-metadata \
       -cf "$ARCHIVE" "$(basename "$OUT_ROOT")"
   )
   echo "Created PAX runtime archive:"
