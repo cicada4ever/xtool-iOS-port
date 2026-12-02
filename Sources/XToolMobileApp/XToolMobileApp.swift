@@ -641,11 +641,15 @@ private struct IPABuilderView: View {
                 }.value
 
                 if let generatedURL {
-                    manifestSetupReason = "Generated automatically. The default bundle identifier uses com.example; replace it before distribution."
+                    manifestSetupReason =
+                        "Generated automatically. The default bundle identifier uses com.example; " +
+                        "replace it before distribution."
                     if FileManager.default.fileExists(
                         atPath: root.appendingPathComponent("Package.swift").path
                     ) {
-                        manifestSetupReason += " Package.swift was detected; external SwiftPM dependencies still need host preparation."
+                        manifestSetupReason +=
+                            " Package.swift was detected; external SwiftPM dependencies " +
+                            "still need host preparation."
                     }
                     appendLog("Generated \(generatedURL.lastPathComponent) automatically.")
                     if appName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
