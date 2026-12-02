@@ -7,7 +7,7 @@ TOOLCHAIN="$DEVELOPER/Toolchains/XcodeDefault.xctoolchain"
 OUT_ROOT="${1:-$PWD/.build/XToolMobileRuntime}"
 OUT_DEVELOPER="$OUT_ROOT/Developer"
 ARCHIVE="$OUT_ROOT.tar"
-RUNTIME_REV="swift-sdk-v7-validated-swift-shims-pax-bsdtar-v2"
+RUNTIME_REV="swift-sdk-v7-validated-swift-shims-pax-bsdtar-v3"
 REQUIRED_HOST_SWIFT="6.3.2"
 
 if [[ ! -d "$DEVELOPER/Platforms/iPhoneOS.platform" ]]; then
@@ -159,9 +159,14 @@ BOUND_SWIFT_RESOURCES="$OUT_DEVELOPER/Toolchains/XcodeDefault.xctoolchain/usr/li
 # or the Foundation/UIKit/SwiftUI compile gate. The host version was checked
 # above, so replacements come from the matching compiler, never arbitrary headers.
 SHIM_REPAIR="$(dirname "$0")/repair-mobile-swift-shims.py"
-HOST_SWIFT_SHIMS="$HOST_SWIFT_BIN/../lib/swift/shims"
-python3 "$SHIM_REPAIR" "$BOUND_SWIFT_RESOURCES/shims" "$HOST_SWIFT_SHIMS"
-python3 "$SHIM_REPAIR" "$IOS_SDK/usr/lib/swift/shims" "$BOUND_SWIFT_RESOURCES/shims" "$HOST_SWIFT_SHIMS"
+# Swift installs the public SwiftShims headers under usr/include/swift/shims;
+# usr/lib/swift/shims in the Darwin SDK can contain stripped placeholders.
+# Prefer the complete headers from the matching host toolchain, then retain
+# the lib path as a compatibility fallback for alternate toolchain layouts.
+HOST_SWIFT_SHIMS_INCLUDE="$HOST_SWIFT_BIN/../include/swift/shims"
+HOST_SWIFT_SHIMS_LIB="$HOST_SWIFT_BIN/../lib/swift/shims"
+python3 "$SHIM_REPAIR" "$BOUND_SWIFT_RESOURCES/shims" "$HOST_SWIFT_SHIMS_INCLUDE" "$HOST_SWIFT_SHIMS_LIB"
+python3 "$SHIM_REPAIR" "$IOS_SDK/usr/lib/swift/shims" "$BOUND_SWIFT_RESOURCES/shims" "$HOST_SWIFT_SHIMS_INCLUDE" "$HOST_SWIFT_SHIMS_LIB"
 BOUND_IPHONEOS_SWIFT="$BOUND_SWIFT_RESOURCES/iphoneos"
 SWIFT_INTERFACE="$IOS_SDK/usr/lib/swift/Swift.swiftmodule/arm64e-apple-ios.swiftinterface"
 XTOOL_PREBUILT_ROOT="$BOUND_IPHONEOS_SWIFT/xtool-prebuilt-modules/$SDK_VERSION"
