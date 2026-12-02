@@ -75,6 +75,7 @@ private final class RecordingCompiler: MobileProjectCompiler, @unchecked Sendabl
         try require(engine.linkArguments.firstIndex(of: runtime.path)! > engine.linkArguments.lastIndex(where: { $0.hasSuffix(".o") })!, "builtins follow object inputs")
         try require(!engine.linkArguments.contains { $0.hasSuffix("usr/lib/system") }, "omit missing SDK library directory")
         let ipaData = try Data(contentsOf: output.ipaURL)
+        try require(output.ipaURL.lastPathComponent == "HelloApp.ipa", "default IPA filename uses the app name only")
         try require(ipaData.starts(with: [0x50, 0x4b, 0x03, 0x04]), "ZIP archive written")
         try require(ipaData.range(of: Data("Payload/HelloApp.app/Info.plist".utf8)) != nil, "IPA payload layout")
 
@@ -114,6 +115,20 @@ private final class RecordingCompiler: MobileProjectCompiler, @unchecked Sendabl
         }
         for iconName in iconNames {
             try require(iconIPAData.range(of: Data(iconName.utf8)) != nil, "Info.plist references \(iconName)")
+        }
+
+        let identityBuild = try MobileProjectBuilder.build(
+            project: project,
+            toolchain: toolchain,
+            engine: RecordingCompiler(),
+            outputDirectory: root.appendingPathComponent("IdentitySuccess"),
+            appName: "Example App",
+            appVersion: "12.34.56"
+        )
+        let identityIPA = try Data(contentsOf: identityBuild.ipaURL)
+        try require(identityBuild.ipaURL.lastPathComponent == "Example App.ipa", "IPA filename uses the selected app name")
+        for metadata in ["CFBundleDisplayName", "CFBundleName", "CFBundleShortVersionString", "CFBundleVersion", "12.34.56", "Example App"] {
+            try require(identityIPA.range(of: Data(metadata.utf8)) != nil, "selected app identity includes \(metadata)")
         }
 
         let buildLog = try String(contentsOf: output.logURL, encoding: .utf8)
