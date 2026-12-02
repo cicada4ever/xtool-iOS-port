@@ -408,25 +408,57 @@ final class IDEGitHubClient: ObservableObject {
         defer { try? fm.removeItem(at: stage) }
 
         var next = baseline
-        for (index, path) in changed.enumerated() {
+        // Keep a small bounded number of GitHub blob requests in flight. This
+        // avoids one network round-trip per file while respecting API limits.
+        let maximumConcurrentDownloads = 6
+        for batchStart in stride(from: 0, to: changed.count, by: maximumConcurrentDownloads) {
             try Task.checkCancellation()
-            guard let entry = remote[path] else {
-                next.removeValue(forKey: path)
-                downloadCompleted = index + 1
-                continue
+            let batchEnd = min(batchStart + maximumConcurrentDownloads, changed.count)
+            let batch = Array(changed[batchStart..<batchEnd])
+            let results = try await withThrowingTaskGroup(
+                of: (String, Data?).self,
+                returning: [(String, Data?)].self
+            ) { group in
+                for path in batch {
+                    guard let entry = remote[path] else {
+                        group.addTask { (path, nil) }
+                        continue
+                    }
+                    group.addTask {
+                        let blob = try await self.api(prefix + "/git/blobs/" + self.component(entry.sha))
+                        guard blob["encoding"] as? String == "base64",
+                              let content = blob["content"] as? String,
+                              let data = Data(base64Encoded: content, options: .ignoreUnknownCharacters),
+                              data.count <= 20_000_000 else {
+                            throw MobileProjectBuildError.invalid("Unsupported or oversized blob: \\(path)")
+                        }
+                        return (path, data as Data?)
+                    }
+                }
+
+                var downloaded: [(String, Data?)] = []
+                for try await result in group {
+                    downloaded.append(result)
+                }
+                return downloaded
             }
-            let blob = try await api(prefix + "/git/blobs/" + component(entry.sha))
-            guard blob["encoding"] as? String == "base64",
-                  let content = blob["content"] as? String,
-                  let data = Data(base64Encoded: content, options: .ignoreUnknownCharacters),
-                  data.count <= 20_000_000 else {
-                throw MobileProjectBuildError.invalid("Unsupported or oversized blob: \(path)")
+
+            for (path, data) in results {
+                try Task.checkCancellation()
+                guard let data else {
+                    next.removeValue(forKey: path)
+                    downloadCompleted += 1
+                    continue
+                }
+                guard let entry = remote[path] else {
+                    throw MobileProjectBuildError.invalid("Repository entry disappeared during import: \\(path)")
+                }
+                let staged = try MobileWorkspaceTools.destination(path, in: stage)
+                try fm.createDirectory(at: staged.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: staged)
+                next[path] = Baseline(sha: entry.sha, hash: Self.hash(data))
+                downloadCompleted += 1
             }
-            let staged = try MobileWorkspaceTools.destination(path, in: stage)
-            try fm.createDirectory(at: staged.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: staged)
-            next[path] = Baseline(sha: entry.sha, hash: Self.hash(data))
-            downloadCompleted = index + 1
         }
 
         for path in changed {
