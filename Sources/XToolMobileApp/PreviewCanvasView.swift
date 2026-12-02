@@ -217,13 +217,14 @@ private struct PreviewCanvasViewport: View {
                         .font(.system(size: 30, weight: .regular))
                         .foregroundStyle(.tertiary)
 
-                    Text("Live preview is not connected")
+                    Text("Preview runtime not connected")
                         .font(.headline)
                         .multilineTextAlignment(.center)
 
                     Text(
-                        "The canvas controls are ready. A separate SwiftUI rendering runtime " +
-                        "is still required to execute and display your app here."
+                        "iOS must execute compiled Swift code to render a native SwiftUI " +
+                        "screen. LiveContainer can host an already-built app or compiled " +
+                        "payload, but it cannot interpret project source files."
                     )
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -231,7 +232,10 @@ private struct PreviewCanvasViewport: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: 310)
 
-                    Text("This workspace never builds or packages an IPA.")
+                    Text(
+                        "A preview-only mode can compile changed code incrementally without " +
+                        "packaging or signing a full IPA."
+                    )
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                         .multilineTextAlignment(.center)
