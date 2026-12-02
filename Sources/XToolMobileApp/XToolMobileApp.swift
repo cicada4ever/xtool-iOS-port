@@ -520,7 +520,7 @@ private struct IPABuilderView: View {
             }
             .modifier(ProminentGlassButtonModifier())
             .controlSize(.large)
-            .disabled(isBuildingProject)
+            .disabled(isBuildingProject || isPreparingManifest || !hasBuildManifest)
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
