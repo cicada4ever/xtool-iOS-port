@@ -171,7 +171,9 @@ final class IDEGitHubClient: ObservableObject {
                 try IDESecretStore.save(token, account: "github")
                 credentialWarning = ""
             } catch {
-                credentialWarning = "Connected for this session, but Keychain could not save the token. Re-enter it after restarting XTool."
+                credentialWarning =
+                    "Connected for this session, but Keychain could not save the token. " +
+                    "Re-enter it after restarting XTool."
             }
             account = user["login"] as? String ?? "GitHub"
             status = "Connected as \(account)"
@@ -206,7 +208,8 @@ final class IDEGitHubClient: ObservableObject {
             let pageSize = 100
             for page in 1...100 {
                 let pageValues = try await apiArray(
-                    "user/repos?visibility=all&affiliation=owner,collaborator,organization_member&per_page=\(pageSize)&page=\(page)&sort=updated&direction=desc"
+                    "user/repos?visibility=all&affiliation=owner,collaborator,organization_member" +
+                    "&per_page=\(pageSize)&page=\(page)&sort=updated&direction=desc"
                 )
                 values.append(contentsOf: pageValues)
                 if pageValues.count < pageSize {
