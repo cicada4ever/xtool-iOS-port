@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import re
 from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[2] / 'scripts/prepare-mobile-project.py'
@@ -16,6 +17,32 @@ spec.loader.exec_module(prepare)
 
 
 class PreparationTests(unittest.TestCase):
+
+    def test_bundled_runtime_revision_matches_archive_producer(self):
+        root = Path(__file__).resolve().parents[2]
+        prepared = (root / 'Sources/XToolMobileCore/PreparedToolchain.swift').read_text()
+        prepare_script = (root / 'scripts/prepare-mobile-runtime.sh').read_text()
+        bootstrap_script = (root / 'scripts/build-xtool-mobile-one-shot.sh').read_text()
+
+        expected_match = re.search(
+            r'expectedBundledRuntimeRevision\\s*=\\s*"([^"]+)"',
+            prepared,
+        )
+        self.assertIsNotNone(expected_match, 'PreparedToolchain must declare its runtime revision')
+        expected = expected_match.group(1)
+
+        for label, script in [
+            ('runtime archive producer', prepare_script),
+            ('one-shot runtime cache', bootstrap_script),
+        ]:
+            revision_match = re.search(r'RUNTIME_REV="([^"]+)"', script)
+            self.assertIsNotNone(revision_match, f'{label} must declare RUNTIME_REV')
+            self.assertEqual(
+                revision_match.group(1),
+                expected,
+                f'{label} revision must match PreparedToolchain validation',
+            )
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='xtool preparation ')
         self.root = Path(self.temp.name)
