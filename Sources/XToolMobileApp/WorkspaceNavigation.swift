@@ -86,6 +86,7 @@ struct WorkspaceTabContainer<
         }
     }
 
+    @available(iOS 18.0, *)
     private var modernTabs: some View {
         TabView(selection: $selection) {
             Tab("Project", systemImage: "folder", value: .project) {
