@@ -331,7 +331,7 @@ private struct IPABuilderView: View {
                     .font(.caption)
             }
 
-            Text("Choose an image or preset. XTool creates the iOS icon sizes and embeds them in the IPA.")
+            Text("Choose an image or preset. Images are center-cropped to square; transparent areas become black. XTool embeds the generated iOS icon sizes in the IPA.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
