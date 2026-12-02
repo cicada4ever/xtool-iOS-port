@@ -233,12 +233,16 @@ public enum MobileAppManifestGenerator {
         configuration: Configuration,
         overwriteExisting: Bool = false
     ) throws -> URL {
-        guard discovery.swiftSources.contains(configuration.entryPointPath),
-              let entryPoint = discovery.entryPoints.first(
-                where: { $0.path == configuration.entryPointPath }
-              ) else {
+        guard discovery.swiftSources.contains(configuration.entryPointPath) else {
             throw GenerationError.invalidEntryPoint(configuration.entryPointPath)
         }
+        let entryPoint = discovery.entryPoints.first(
+            where: { $0.path == configuration.entryPointPath }
+        ) ?? EntryPoint(
+            path: configuration.entryPointPath,
+            typeName: sanitizeName(configuration.targetName, fallback: "App"),
+            parseAsLibrary: true
+        )
 
         let requestedAppName = configuration.appName.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanAppName = sanitizeName(requestedAppName, fallback: discovery.projectName)
