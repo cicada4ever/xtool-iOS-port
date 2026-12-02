@@ -135,8 +135,10 @@ private struct IPABuilderView: View {
                 NavigationStack {
                     IDEGitHubView(
                         onOpen: { url in
-                            showingGitHubImporter = false
+                            // Commit the imported project to the builder state before dismissing
+                            // the sheet, so the Build action always sees the completed selection.
                             importProject(.success([url]))
+                            showingGitHubImporter = false
                         },
                         client: githubClient
                     )
@@ -375,15 +377,8 @@ private struct IPABuilderView: View {
                 }
             }
 
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    iconPickerControls
-                }
-                VStack(alignment: .leading) {
-                    iconPickerControls
-                }
-            }
-            .disabled(isBuildingProject || isPreparingIcon)
+            iconPickerControls
+                .disabled(isBuildingProject || isPreparingIcon)
 
             if isPreparingIcon {
                 ProgressView("Preparing icon…")
@@ -406,32 +401,49 @@ private struct IPABuilderView: View {
         }
     }
 
-    @ViewBuilder
     private var iconPickerControls: some View {
-        PhotosPicker(selection: $selectedPhotoIcon, matching: .images) {
-            Label("Photos", systemImage: "photo")
-        }
-        .buttonStyle(.bordered)
-
-        Button {
-            showingIconImporter = true
-        } label: {
-            Label("Files", systemImage: "folder")
-        }
-        .buttonStyle(.bordered)
-
-        Menu {
-            ForEach(AppIconSelection.Preset.allCases) { preset in
-                Button {
-                    chooseIconPreset(preset)
-                } label: {
-                    Label(preset.title, systemImage: preset.symbolName)
-                }
+        HStack(spacing: 8) {
+            PhotosPicker(
+                selection: $selectedPhotoIcon,
+                matching: .images,
+                photoLibrary: .shared()
+            ) {
+                Label("Photos", systemImage: "photo")
+                    .frame(maxWidth: .infinity, minHeight: 36)
+                    .contentShape(Rectangle())
             }
-        } label: {
-            Label("Presets", systemImage: "square.grid.2x2")
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+            .frame(maxWidth: .infinity)
+
+            Button {
+                showingIconImporter = true
+            } label: {
+                Label("Files", systemImage: "folder")
+                    .frame(maxWidth: .infinity, minHeight: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+            .frame(maxWidth: .infinity)
+
+            Menu {
+                ForEach(AppIconSelection.Preset.allCases) { preset in
+                    Button {
+                        chooseIconPreset(preset)
+                    } label: {
+                        Label(preset.title, systemImage: preset.symbolName)
+                    }
+                }
+            } label: {
+                Label("Presets", systemImage: "square.grid.2x2")
+                    .frame(maxWidth: .infinity, minHeight: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+            .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.bordered)
     }
 
     private var buildEnvironmentSection: some View {
