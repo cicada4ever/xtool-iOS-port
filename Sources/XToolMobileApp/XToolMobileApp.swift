@@ -41,6 +41,17 @@ private struct ProminentGlassButtonModifier: ViewModifier {
     }
 }
 
+private struct CompactGlassButtonModifier: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.buttonStyle(.glass)
+        } else {
+            content.buttonStyle(.bordered)
+        }
+    }
+}
+
 private struct IPABuilderView: View {
     @State private var project: MobileProject?
     @State private var projectSourceIsGitHub = true
@@ -57,6 +68,10 @@ private struct IPABuilderView: View {
 
     @State private var showingProjectImporter = false
     @State private var showingGitHubImporter = false
+    @State private var showingManifestSetup = false
+    @State private var manifestSetupRoot: URL?
+    @State private var isPreparingManifest = false
+    @State private var manifestSetupReason = ""
     @State private var isLogExpanded = false
     @State private var showingPreviousBuild = false
     @State private var isBuildingProject = false
@@ -166,6 +181,21 @@ private struct IPABuilderView: View {
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { showingGitHubImporter = false }
+                        }
+                    }
+                }
+            }
+            .sheet(isPresented: $showingManifestSetup) {
+                NavigationStack {
+                    if let root = manifestSetupRoot {
+                        MobileAppManifestSetupView(root: root) { manifestURL in
+                            if let data = try? Data(contentsOf: manifestURL),
+                               let manifest = try? JSONDecoder().decode(MobileAppManifest.self, from: data) {
+                                appName = manifest.name
+                            }
+                            manifestSetupReason = ""
+                            appendLog("Saved project configuration: \(manifestURL.lastPathComponent)")
+                            showingManifestSetup = false
                         }
                     }
                 }
@@ -309,18 +339,57 @@ private struct IPABuilderView: View {
                         .multilineTextAlignment(.trailing)
                 }
 
-                if !hasBuildManifest {
+                if isPreparingManifest {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Generating XTool configuration…")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } else if hasBuildManifest {
+                    Label("XTool configuration ready", systemImage: "checkmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+
+                    if !manifestSetupReason.isEmpty {
+                        Text(manifestSetupReason)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Button {
+                        manifestSetupRoot = project.root
+                        showingManifestSetup = true
+                    } label: {
+                        Label("Edit configuration", systemImage: "slider.horizontal.3")
+                            .font(.footnote)
+                    }
+                    .buttonStyle(.plain)
+                } else {
                     Label(
-                        "Missing xtool-mobile.json configuration",
+                        "Project configuration needs attention",
                         systemImage: "exclamationmark.triangle.fill"
                     )
                     .font(.footnote)
                     .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Label("Project configuration found", systemImage: "checkmark.circle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+
+                    if !manifestSetupReason.isEmpty {
+                        Text(manifestSetupReason)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Button {
+                        manifestSetupRoot = project.root
+                        showingManifestSetup = true
+                    } label: {
+                        Label("Complete project setup", systemImage: "slider.horizontal.3")
+                            .font(.footnote)
+                    }
+                    .buttonStyle(.plain)
                 }
             } else {
                 Text("Choose a prepared project from GitHub or Files to get started.")
@@ -386,7 +455,7 @@ private struct IPABuilderView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(appIconAssets == nil ? "Project icon" : "Custom icon selected")
                         .font(.subheadline.weight(.medium))
-                    Text("Choose an image or a built-in preset.")
+                    Text("Choose a photo or a file.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -423,46 +492,31 @@ private struct IPABuilderView: View {
     }
 
     private var iconPickerControls: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             PhotosPicker(
                 selection: $selectedPhotoIcon,
                 matching: .images,
                 photoLibrary: .shared()
             ) {
                 Label("Photos", systemImage: "photo")
+                    .font(.subheadline.weight(.medium))
                     .frame(maxWidth: .infinity, minHeight: 36)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.bordered)
-            .controlSize(.regular)
+            .modifier(CompactGlassButtonModifier())
+            .controlSize(.small)
             .frame(maxWidth: .infinity)
 
             Button {
                 showingIconImporter = true
             } label: {
                 Label("Files", systemImage: "folder")
+                    .font(.subheadline.weight(.medium))
                     .frame(maxWidth: .infinity, minHeight: 36)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.bordered)
-            .controlSize(.regular)
-            .frame(maxWidth: .infinity)
-
-            Menu {
-                ForEach(AppIconSelection.Preset.allCases) { preset in
-                    Button {
-                        chooseIconPreset(preset)
-                    } label: {
-                        Label(preset.title, systemImage: preset.symbolName)
-                    }
-                }
-            } label: {
-                Label("Presets", systemImage: "square.grid.2x2")
-                    .frame(maxWidth: .infinity, minHeight: 36)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.regular)
+            .modifier(CompactGlassButtonModifier())
+            .controlSize(.small)
             .frame(maxWidth: .infinity)
         }
     }
@@ -672,17 +726,48 @@ private struct IPABuilderView: View {
                 appName = (try? MobileAppManifest.load(from: url).name) ?? selected.name
             }
 
+            appendLog("Project selected: \(selected.name)")
             if FileManager.default.fileExists(
                 atPath: url.appendingPathComponent(MobileAppManifest.filename).path
             ) {
-                appendLog("Project selected: \(selected.name)")
-                appendLog("Mobile build configuration found.")
+                manifestSetupReason = ""
+                appendLog("XTool mobile build configuration found.")
             } else {
-                appendLog("Project selected: \(selected.name)")
-                appendLog("Missing xtool-mobile.json. This project cannot be built until it is prepared.")
+                appendLog("No xtool-mobile.json found. Detecting the app entry point and generating one automatically…")
+                prepareProjectManifest(in: url)
             }
         } catch {
             appendLog("Could not open project: \(error)")
+        }
+    }
+
+    private func prepareProjectManifest(in root: URL) {
+        isPreparingManifest = true
+        manifestSetupReason = ""
+
+        Task {
+            do {
+                let generatedURL = try await Task.detached(priority: .utility) {
+                    try MobileAppManifestGenerator.createIfMissing(in: root)
+                }.value
+
+                if let generatedURL {
+                    manifestSetupReason = "Generated automatically. The default bundle identifier uses com.example; replace it before distribution."
+                    appendLog("Generated \(generatedURL.lastPathComponent) automatically.")
+                    if appName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                       let data = try? Data(contentsOf: generatedURL),
+                       let manifest = try? JSONDecoder().decode(MobileAppManifest.self, from: data) {
+                        appName = manifest.name
+                    }
+                } else {
+                    manifestSetupReason = ""
+                    appendLog("The project already has an XTool mobile configuration.")
+                }
+            } catch {
+                manifestSetupReason = error.localizedDescription
+                appendLog("Automatic project configuration needs input: \(error.localizedDescription)")
+            }
+            isPreparingManifest = false
         }
     }
 
@@ -828,14 +913,6 @@ private struct IPABuilderView: View {
                 throw AppIconSelectionError.imageTooLarge
             }
             try saveCustomAppIcon(Data(contentsOf: url, options: .mappedIfSafe))
-        } catch {
-            iconSelectionError = error.localizedDescription
-        }
-    }
-
-    private func chooseIconPreset(_ preset: AppIconSelection.Preset) {
-        do {
-            try saveCustomAppIcon(AppIconSelection.presetData(for: preset))
         } catch {
             iconSelectionError = error.localizedDescription
         }
