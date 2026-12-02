@@ -178,6 +178,12 @@ final class IDEGitHubClient: ObservableObject {
     }
 
     func restoreAccount() async {
+        guard !restored, !busy else { return }
+        restored = true
+        guard !token.isEmpty else { return }
+        await connectToken(token)
+    }
+
     func loadRepositories() async {
         guard !account.isEmpty else {
             repositories = []
@@ -241,12 +247,6 @@ final class IDEGitHubClient: ObservableObject {
             lastError = String(describing: error)
             status = "Could not load repository branches."
         }
-    }
-
-        guard !restored, !busy else { return }
-        restored = true
-        guard !token.isEmpty else { return }
-        await connectToken(token)
     }
 
     func connectToken(_ value: String) async {
