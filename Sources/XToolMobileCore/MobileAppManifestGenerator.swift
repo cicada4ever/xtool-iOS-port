@@ -6,6 +6,7 @@ public enum MobileAppManifestGenerator {
     public struct EntryPoint: Identifiable, Hashable, Sendable {
         public let path: String
         public let typeName: String
+        public let parseAsLibrary: Bool
 
         public var id: String { path }
     }
@@ -149,11 +150,19 @@ public enum MobileAppManifestGenerator {
 
             if containsAppEntryAnnotation(source) {
                 entryPoints.append(
-                    EntryPoint(path: relativePath, typeName: inferredTypeName(in: source, fallback: url.deletingPathExtension().lastPathComponent))
+                    EntryPoint(
+                        path: relativePath,
+                        typeName: inferredTypeName(in: source, fallback: url.deletingPathExtension().lastPathComponent),
+                        parseAsLibrary: true
+                    )
                 )
             } else if url.lastPathComponent == "main.swift" {
                 entryPoints.append(
-                    EntryPoint(path: relativePath, typeName: sanitizeName(url.deletingPathExtension().lastPathComponent, fallback: "App"))
+                    EntryPoint(
+                        path: relativePath,
+                        typeName: sanitizeName(url.deletingPathExtension().lastPathComponent, fallback: "App"),
+                        parseAsLibrary: false
+                    )
                 )
             }
         }
@@ -227,7 +236,7 @@ public enum MobileAppManifestGenerator {
         var target = MobileAppManifest.Target(
             name: cleanTargetName,
             sources: sourcePaths,
-            parseAsLibrary: false
+            parseAsLibrary: entryPoint.parseAsLibrary
         )
         target.dependencies = []
 
