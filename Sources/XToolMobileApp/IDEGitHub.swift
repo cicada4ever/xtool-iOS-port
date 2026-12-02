@@ -65,6 +65,7 @@ final class IDEGitHubClient: ObservableObject {
     @Published var loadingBranches = false
     @Published private(set) var downloadTotal = 0
     @Published private(set) var downloadCompleted = 0
+    @Published private(set) var importedProjectURL: URL?
 
     struct Baseline: Codable, Hashable {
         let sha: String
@@ -491,6 +492,7 @@ final class IDEGitHubClient: ObservableObject {
             defer { busy = false }
             do {
                 try await synchronize(repository: repository, branch: branch, root: root)
+                importedProjectURL = root
                 completion(root)
             } catch is CancellationError {
                 status = "Cancelled; existing project files were preserved."
