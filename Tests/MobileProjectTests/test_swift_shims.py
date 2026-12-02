@@ -69,6 +69,16 @@ class SwiftShimRepairTests(unittest.TestCase):
             (folder / "Visibility.h").write_bytes(b"NULLcanary\0")
         with self.assertRaisesRegex(ValueError, "no valid"):
             repair.repair(self.dest, [self.source])
+    def test_skips_invalid_first_donor_and_uses_matching_include_tree(self):
+        invalid = Path(self.temp.name) / "stripped-lib-shims"
+        invalid.mkdir()
+        (invalid / "Visibility.h").write_bytes(b"NULLcanary\0")
+        (invalid / "module.modulemap").write_bytes(b"NULLcanary\0")
+        target = self.dest / "Visibility.h"
+        target.write_bytes(b"NULLcanary\0")
+        self.assertEqual(repair.repair(self.dest, [invalid, self.source]), 1)
+        self.assertEqual(target.read_bytes(), (self.source / "Visibility.h").read_bytes())
+
 
 
 if __name__ == "__main__":
