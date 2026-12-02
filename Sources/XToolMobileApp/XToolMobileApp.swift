@@ -13,6 +13,31 @@ struct XToolMobileApp: App {
     }
 }
 
+private struct BuilderCardSurface: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                Color(uiColor: .secondarySystemGroupedBackground),
+                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+            )
+    }
+}
+
+private struct LiquidGlassCapsuleModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: Capsule())
+        } else {
+            content.background(
+                Color(uiColor: .tertiarySystemGroupedBackground),
+                in: Capsule()
+            )
+        }
+    }
+}
+
 private struct IPABuilderView: View {
     @State private var project: MobileProject?
     @State private var projectScopeURL: URL?
@@ -43,6 +68,15 @@ private struct IPABuilderView: View {
     @State private var showingIconImporter = false
     @State private var isPreparingIcon = false
     @State private var iconSelectionError: String?
+
+    @AppStorage("xtool.ipa.appName") private var appName = ""
+    @AppStorage("xtool.ipa.versionMajor") private var versionMajor = 0
+    @AppStorage("xtool.ipa.versionMinor") private var versionMinor = 0
+    @AppStorage("xtool.ipa.versionPatch") private var versionPatch = 0
+    @State private var showingVersionPicker = false
+    @State private var draftVersionMajor = 0
+    @State private var draftVersionMinor = 0
+    @State private var draftVersionPatch = 0
 
     @StateObject private var githubClient = IDEGitHubClient()
 
@@ -90,16 +124,19 @@ private struct IPABuilderView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 14) {
                     projectCard
+                    appDetailsCard
                     appIconCard
                     buildEnvironmentCard
                     buildCard
-                    outputCard
+                    if latestIPA != nil {
+                        outputCard
+                    }
                     logCard
                 }
                 .frame(maxWidth: 620)
-                .padding(18)
+                .padding(16)
                 .frame(maxWidth: .infinity)
             }
             .background(Color(uiColor: .systemGroupedBackground))
@@ -128,6 +165,9 @@ private struct IPABuilderView: View {
                     }
                 }
             }
+            .sheet(isPresented: $showingVersionPicker) {
+                versionPickerSheet
+            }
             .sheet(isPresented: $showingPreviousBuild) {
                 NavigationStack {
                     Group {
@@ -146,9 +186,6 @@ private struct IPABuilderView: View {
                                     .foregroundStyle(.secondary)
                                 Text("No previous build log")
                                     .font(.headline)
-                                Text("A saved build log will appear here after a build.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .padding()
@@ -192,38 +229,26 @@ private struct IPABuilderView: View {
                     Image(systemName: "shippingbox.fill")
                         .font(.title2)
                         .foregroundStyle(.tint)
-                        .frame(width: 46, height: 46)
-                        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
+                        .frame(width: 44, height: 44)
+                        .background(
+                            Color.accentColor.opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        )
 
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(project.name)
-                            .font(.headline)
-                            .lineLimit(1)
-                        Text(project.root.path)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                            .truncationMode(.middle)
-                    }
+                    Text(project.name)
+                        .font(.headline)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+
                     Spacer(minLength: 0)
-                }
 
-                Label(
-                    hasBuildManifest ? "Prepared for IPA building" : "Build configuration missing",
-                    systemImage: hasBuildManifest ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
-                )
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(hasBuildManifest ? .green : .orange)
-
-                if !hasBuildManifest {
-                    Text("This project needs an xtool-mobile.json file. SwiftPM projects must be prepared on a Mac before building on this device.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    if !hasBuildManifest {
+                        Label("Configuration missing", systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-            } else {
-                Text("Choose a project from GitHub or Files. XTool will build it into an unsigned iOS IPA.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
             }
 
             HStack(spacing: 10) {
@@ -246,13 +271,49 @@ private struct IPABuilderView: View {
                 .disabled(isBuildingProject)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+        .modifier(BuilderCardSurface())
+    }
+
+    private var appDetailsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionHeading("App Details")
+
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Name")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TextField("App name", text: $appName)
+                        .font(.body)
+                        .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled()
+                        .disabled(isBuildingProject)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(alignment: .trailing, spacing: 5) {
+                    Text("Version")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button(action: beginVersionSelection) {
+                        Text(formattedAppVersion)
+                            .font(.body.weight(.semibold))
+                            .monospacedDigit()
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                    }
+                    .buttonStyle(.plain)
+                    .modifier(LiquidGlassCapsuleModifier())
+                    .disabled(isBuildingProject)
+                    .accessibilityLabel("Version \(formattedAppVersion)")
+                }
+            }
+        }
+        .modifier(BuilderCardSurface())
     }
 
     private var appIconCard: some View {
-        VStack(alignment: .leading, spacing: 13) {
+        VStack(alignment: .leading, spacing: 12) {
             sectionHeading("App Icon")
 
             HStack(spacing: 12) {
@@ -271,20 +332,9 @@ private struct IPABuilderView: View {
                         }
                     }
                 }
-                .frame(width: 74, height: 74)
+                .frame(width: 68, height: 68)
                 .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
                 .accessibilityLabel(appIconAssets == nil ? "Project default app icon" : "Selected custom app icon")
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(appIconAssets == nil ? "Project default" : "Custom icon selected")
-                        .font(.subheadline.weight(.semibold))
-                    Text(appIconAssets == nil
-                         ? "Keeps the icon configured by the project."
-                         : "This image will appear on the Home Screen after installation.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
 
                 Spacer(minLength: 0)
 
@@ -327,13 +377,9 @@ private struct IPABuilderView: View {
             .controlSize(.regular)
 
             if isPreparingIcon {
-                ProgressView("Preparing icon…")
-                    .font(.caption)
+                ProgressView()
+                    .controlSize(.small)
             }
-
-            Text("Choose an image or preset. Images are center-cropped to square; transparent areas become black. XTool embeds the generated iOS icon sizes in the IPA.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
 
             if let iconSelectionError {
                 Label(iconSelectionError, systemImage: "exclamationmark.triangle.fill")
@@ -342,9 +388,7 @@ private struct IPABuilderView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+        .modifier(BuilderCardSurface())
         .fileImporter(
             isPresented: $showingIconImporter,
             allowedContentTypes: [.image],
@@ -374,10 +418,7 @@ private struct IPABuilderView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 15))
+        .modifier(BuilderCardSurface())
     }
 
     private var buildCard: some View {
@@ -420,16 +461,9 @@ private struct IPABuilderView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
-            } else if project == nil {
-                Text("Select a project to enable building.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else if !buildEnvironmentReady {
-                Text("The build button is available, but the build engine must finish preparing before an IPA can be produced.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
+        .modifier(BuilderCardSurface())
     }
 
     private var outputCard: some View {
@@ -437,7 +471,7 @@ private struct IPABuilderView: View {
             sectionHeading("Output")
 
             if let latestIPA {
-                Label("IPA successfully created", systemImage: "checkmark.circle.fill")
+                Label("Ready to export", systemImage: "checkmark.circle.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.green)
 
@@ -452,15 +486,9 @@ private struct IPABuilderView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-            } else {
-                Text("Your unsigned IPA will appear here when the build completes.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+        .modifier(BuilderCardSurface())
     }
 
     private var logCard: some View {
@@ -497,8 +525,7 @@ private struct IPABuilderView: View {
             Label("Build log", systemImage: "terminal")
                 .font(.subheadline.weight(.semibold))
         }
-        .padding(16)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .modifier(BuilderCardSurface())
     }
 
     private func sectionHeading(_ title: String) -> some View {
@@ -506,6 +533,67 @@ private struct IPABuilderView: View {
             .font(.caption.weight(.bold))
             .foregroundStyle(.secondary)
             .tracking(0.7)
+    }
+
+    private var formattedAppVersion: String {
+        "V\(versionMajor).\(versionMinor).\(versionPatch)"
+    }
+
+    private func beginVersionSelection() {
+        draftVersionMajor = versionMajor
+        draftVersionMinor = versionMinor
+        draftVersionPatch = versionPatch
+        showingVersionPicker = true
+    }
+
+    private var versionPickerSheet: some View {
+        NavigationStack {
+            HStack(spacing: 0) {
+                versionWheel("Major", selection: $draftVersionMajor)
+                versionWheel("Minor", selection: $draftVersionMinor)
+                versionWheel("Patch", selection: $draftVersionPatch)
+            }
+            .padding(.horizontal, 6)
+            .navigationTitle("Version")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        showingVersionPicker = false
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        versionMajor = draftVersionMajor
+                        versionMinor = draftVersionMinor
+                        versionPatch = draftVersionPatch
+                        showingVersionPicker = false
+                    } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("Confirm version")
+                }
+            }
+        }
+        .presentationDetents([.height(340)])
+    }
+
+    private func versionWheel(_ title: String, selection: Binding<Int>) -> some View {
+        VStack(spacing: 0) {
+            Text(title.uppercased())
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Picker(title, selection: selection) {
+                ForEach(0...100, id: \.self) { value in
+                    Text("\(value)").tag(value)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.wheel)
+            .frame(maxWidth: .infinity)
+            .clipped()
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func importProject(_ result: Result<[URL], Error>) {
@@ -530,6 +618,9 @@ private struct IPABuilderView: View {
             project = selected
             projectScopeURL = scoped ? url : nil
             latestIPA = nil
+            if appName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                appName = (try? MobileAppManifest.load(from: url).name) ?? selected.name
+            }
 
             if FileManager.default.fileExists(
                 atPath: url.appendingPathComponent(MobileAppManifest.filename).path
@@ -583,6 +674,12 @@ private struct IPABuilderView: View {
             let output = documents.appendingPathComponent("Builds", isDirectory: true)
             try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 
+            let selectedAppName = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !selectedAppName.isEmpty else {
+                appendLog("Enter an app name before building.")
+                return
+            }
+            let selectedAppVersion = "\(versionMajor).\(versionMinor).\(versionPatch)"
             let progress = MobileBuildProgress()
             let selectedAppIcon = appIconAssets
             projectBuildProgress = progress
@@ -603,7 +700,9 @@ private struct IPABuilderView: View {
                         outputDirectory: output,
                         log: { progress.append($0) },
                         isCancelled: { progress.isCancelled },
-                        appIcon: selectedAppIcon
+                        appIcon: selectedAppIcon,
+                        appName: selectedAppName,
+                        appVersion: selectedAppVersion
                     )
                 }
 
