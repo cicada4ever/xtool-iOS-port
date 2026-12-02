@@ -329,6 +329,21 @@ private func manifestGeneratorChecks(in root: URL) throws {
         throw NSError(domain: "TEST FAILED: manifest was generated without an app entry point", code: 1)
     } catch MobileAppManifestGenerator.GenerationError.noAppEntryPoint { }
 
+    let manualConfigurationURL = try MobileAppManifestGenerator.create(
+        in: noEntryRoot,
+        discovery: try MobileAppManifestGenerator.discover(in: noEntryRoot),
+        configuration: MobileAppManifestGenerator.Configuration(
+            entryPointPath: "ContentView.swift",
+            appName: "ManualApp",
+            bundleIdentifier: "com.example.manualapp",
+            deploymentTarget: "16.0",
+            targetName: "ManualApp"
+        )
+    )
+    let manualManifest = try MobileAppManifest.load(from: manualConfigurationURL)
+    try require(manualManifest.executableTarget == "ManualApp", "allow explicit entry-point configuration")
+    try require(manualManifest.targets.first?.parseAsLibrary == true, "manual app entry points use library parsing")
+
     print("PASS: automatic mobile manifest discovery, filtering, app entry-point selection and top-level parsing")
 }
 
