@@ -4,40 +4,6 @@ import XToolMobileCore
 
 @MainActor
 enum AppIconSelection {
-    enum Preset: String, CaseIterable, Identifiable {
-        case xtool
-        case terminal
-        case source
-
-        var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .xtool: return "XTool"
-            case .terminal: return "Terminal"
-            case .source: return "Source"
-            }
-        }
-
-        var symbolName: String {
-            switch self {
-            case .xtool: return "hammer.fill"
-            case .terminal: return "terminal"
-            case .source: return "chevron.left.forwardslash.chevron.right"
-            }
-        }
-
-        var backgroundColor: UIColor {
-            switch self {
-            case .xtool:
-                return UIColor(red: 0.075, green: 0.075, blue: 0.09, alpha: 1)
-            case .terminal:
-                return UIColor(red: 0.10, green: 0.19, blue: 0.34, alpha: 1)
-            case .source:
-                return UIColor(red: 0.28, green: 0.16, blue: 0.46, alpha: 1)
-            }
-        }
-    }
 
     private struct IconSpecification {
         let filename: String
@@ -82,47 +48,6 @@ enum AppIconSelection {
         return (normalized, result)
     }
 
-    static func presetData(for preset: Preset) throws -> Data {
-        let configuration = UIImage.SymbolConfiguration(pointSize: 520, weight: .semibold)
-        guard let glyph = UIImage(systemName: preset.symbolName, withConfiguration: configuration)?
-            .withTintColor(.white, renderingMode: .alwaysOriginal),
-              glyph.size.width > 0,
-              glyph.size.height > 0 else {
-            throw AppIconSelectionError.renderingFailed
-        }
-
-        let size = CGSize(width: 1024, height: 1024)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = false
-        let renderer = UIGraphicsImageRenderer(size: size, format: format)
-        let image = renderer.image { context in
-            preset.backgroundColor.setFill()
-            context.cgContext.fill(CGRect(origin: .zero, size: size))
-
-            let maximumGlyphDimension: CGFloat = 430
-            let scale = min(
-                maximumGlyphDimension / glyph.size.width,
-                maximumGlyphDimension / glyph.size.height
-            )
-            let glyphSize = CGSize(
-                width: glyph.size.width * scale,
-                height: glyph.size.height * scale
-            )
-            let glyphRect = CGRect(
-                x: (size.width - glyphSize.width) / 2,
-                y: (size.height - glyphSize.height) / 2,
-                width: glyphSize.width,
-                height: glyphSize.height
-            )
-            glyph.draw(in: glyphRect)
-        }
-
-        guard let data = image.pngData() else {
-            throw AppIconSelectionError.renderingFailed
-        }
-        return data
-    }
 
     static func restore(from directory: URL) -> (preview: UIImage, assets: MobileAppIconAssets)? {
         let sourceURL = directory.appendingPathComponent("Source.png")
