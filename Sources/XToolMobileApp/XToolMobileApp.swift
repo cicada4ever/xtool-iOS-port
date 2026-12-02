@@ -310,7 +310,7 @@ private struct IPABuilderView: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                     }
-                    .modifier(GlassButtonModifier())
+                    .buttonStyle(.plain)
                     .disabled(isBuildingProject)
                     .accessibilityLabel("Version \(formattedAppVersion)")
                 }
