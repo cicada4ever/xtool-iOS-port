@@ -12,7 +12,7 @@ public struct PreparedToolchain: Sendable, Hashable {
     /// runtime cache stamp. Bundled-runtime discovery uses it to avoid silently
     /// reusing an older extracted SDK/runtime after an app update.
     public static let expectedBundledRuntimeRevision =
-        "swift-sdk-v7-validated-swift-shims"
+        "swift-sdk-v9-sdk-shims-first-pax-bsdtar-v5"
 
     public let root: URL
 
