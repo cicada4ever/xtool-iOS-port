@@ -44,7 +44,10 @@ struct MobileAppManifestSetupView: View {
             } header: {
                 Text("App details")
             } footer: {
-                Text("The bundle identifier is generated automatically. Replace the com.example placeholder with your own identifier before distributing the app.")
+                Text(
+                    "The bundle identifier is generated automatically. Replace the " +
+                    "com.example placeholder with your own identifier before distributing the app."
+                )
             }
 
             Section {
@@ -74,7 +77,10 @@ struct MobileAppManifestSetupView: View {
                         TextField("Sources/MyApp/App.swift", text: $entryPointPath)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                        Text("No @main app entry point was found. Add a SwiftUI App or UIKit app entry point first, then reopen this setup.")
+                        Text(
+                            "No @main app entry point was found. Add a SwiftUI App or UIKit " +
+                            "app entry point first, then reopen this setup."
+                        )
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -92,7 +98,11 @@ struct MobileAppManifestSetupView: View {
                     if discovery.hasSwiftPackageManifest {
                         Label("Package.swift detected", systemImage: "shippingbox")
                             .foregroundStyle(.secondary)
-                        Text("This generator does not resolve SwiftPM dependencies or run package plugins. Projects using external packages still need the host preparation workflow.")
+                        Text(
+                            "This generator does not resolve SwiftPM dependencies or run " +
+                            "package plugins. Projects using external packages still need " +
+                            "the host preparation workflow."
+                        )
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -104,7 +114,10 @@ struct MobileAppManifestSetupView: View {
             } header: {
                 Text("Build target")
             } footer: {
-                Text("XTool includes the detected Swift sources in one executable target and links the Apple frameworks it can identify.")
+                Text(
+                    "XTool includes the detected Swift sources in one executable target " +
+                    "and links the Apple frameworks it can identify."
+                )
             }
 
             if !errorMessage.isEmpty && !isScanning {
