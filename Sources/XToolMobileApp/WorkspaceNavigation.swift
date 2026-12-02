@@ -49,7 +49,6 @@ struct ProjectRequiredWorkspaceView: View {
     }
 }
 
-
 struct WorkspaceTabContainer<
     ProjectContent: View,
     AppearanceContent: View,
