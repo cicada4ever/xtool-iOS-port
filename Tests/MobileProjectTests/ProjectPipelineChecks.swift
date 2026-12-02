@@ -291,7 +291,8 @@ private func manifestGeneratorChecks(in root: URL) throws {
     try require(!manifest.targets[0].sources.contains("Package.swift"), "never compile the SwiftPM manifest as app source")
     try require(!manifest.targets[0].sources.contains("UnitTests/DemoAppTests.swift"), "never include test sources in the app target")
     try require(!manifest.bundleIdentifier.contains("_"), "generated bundle identifier uses valid separators")
-    try require(try MobileAppManifestGenerator.createIfMissing(in: root) == nil, "do not overwrite an existing manifest")
+    let secondGeneration = try MobileAppManifestGenerator.createIfMissing(in: root)
+    try require(secondGeneration == nil, "do not overwrite an existing manifest")
 
     let multipleRoot = root.appendingPathComponent("MultipleApps", isDirectory: true)
     let multipleSources = multipleRoot.appendingPathComponent("Sources", isDirectory: true)
@@ -301,6 +302,7 @@ private func manifestGeneratorChecks(in root: URL) throws {
     try "import SwiftUI\n@main struct SecondApp: App { var body: some Scene { WindowGroup { Text(\"2\") } } }\n"
         .write(to: multipleSources.appendingPathComponent("SecondApp.swift"), atomically: true, encoding: .utf8)
     let multipleDiscovery = try MobileAppManifestGenerator.discover(in: multipleRoot)
+    try require(multipleDiscovery.entryPoints.count == 2, "discover both app entry points")
     do {
         _ = try MobileAppManifestGenerator.createIfMissing(in: multipleRoot)
         throw NSError(domain: "TEST FAILED: multiple app entry points were chosen silently", code: 1)
