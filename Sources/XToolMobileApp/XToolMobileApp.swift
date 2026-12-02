@@ -25,6 +25,17 @@ private struct BuilderCardSurface: ViewModifier {
     }
 }
 
+private struct ProminentGlassButtonModifier: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.buttonStyle(.glassProminent)
+        } else {
+            content.buttonStyle(.borderedProminent)
+        }
+    }
+}
+
 private struct LiquidGlassCapsuleModifier: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
@@ -241,13 +252,12 @@ private struct IPABuilderView: View {
                         .truncationMode(.middle)
 
                     Spacer(minLength: 0)
+                }
 
-                    if !hasBuildManifest {
-                        Label("Configuration missing", systemImage: "exclamationmark.triangle.fill")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                if !hasBuildManifest {
+                    Label("Configuration missing", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
                 }
             }
 
@@ -258,7 +268,7 @@ private struct IPABuilderView: View {
                     Label("GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .modifier(ProminentGlassButtonModifier())
                 .disabled(isBuildingProject || githubClient.busy)
 
                 Button {
@@ -437,7 +447,7 @@ private struct IPABuilderView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 9)
             }
-            .buttonStyle(.borderedProminent)
+            .modifier(ProminentGlassButtonModifier())
             .controlSize(.large)
             .disabled(project == nil || isBuildingProject)
 
@@ -484,7 +494,7 @@ private struct IPABuilderView: View {
                     Label("Export IPA", systemImage: "square.and.arrow.up")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .modifier(ProminentGlassButtonModifier())
                 .controlSize(.large)
             }
         }
@@ -665,6 +675,12 @@ private struct IPABuilderView: View {
 
         do {
             _ = try MobileAppManifest.load(from: project.root)
+            let selectedAppName = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !selectedAppName.isEmpty else {
+                appendLog("Enter an app name before building.")
+                return
+            }
+            let selectedAppVersion = "\(versionMajor).\(versionMinor).\(versionPatch)"
             let documents = try FileManager.default.url(
                 for: .documentDirectory,
                 in: .userDomainMask,
@@ -673,13 +689,6 @@ private struct IPABuilderView: View {
             )
             let output = documents.appendingPathComponent("Builds", isDirectory: true)
             try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-
-            let selectedAppName = appName.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !selectedAppName.isEmpty else {
-                appendLog("Enter an app name before building.")
-                return
-            }
-            let selectedAppVersion = "\(versionMajor).\(versionMinor).\(versionPatch)"
             let progress = MobileBuildProgress()
             let selectedAppIcon = appIconAssets
             projectBuildProgress = progress
