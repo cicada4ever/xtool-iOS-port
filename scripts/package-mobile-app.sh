@@ -11,7 +11,9 @@ EMBED_RUNTIME_EXPANDED="${EMBED_RUNTIME_EXPANDED:-0}"
 REQUIRE_COMPILER_ENGINE="${REQUIRE_COMPILER_ENGINE:-0}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-BUILD_DIR="$ROOT/.build/$TRIPLE/$CONFIGURATION"
+cd "$ROOT"
+IOS_SDK="${IOS_SDK:-$(xcrun --sdk iphoneos --show-sdk-path)}"
+BUILD_DIR="${BUILD_DIR:-$(swift build --disable-automatic-resolution --show-bin-path --sdk "$IOS_SDK" --triple "$TRIPLE" -c "$CONFIGURATION")}"
 EXECUTABLE="$BUILD_DIR/XToolMobileApp"
 RUNTIME="$ROOT/.build/XToolMobileRuntime"
 RUNTIME_ARCHIVE="${RUNTIME_ARCHIVE:-$ROOT/.build/XToolMobileRuntime.tar}"
@@ -29,7 +31,7 @@ WINDOWS_TCC_BUNDLED=0
 if [[ ! -f "$EXECUTABLE" ]]; then
   echo "error: missing executable: $EXECUTABLE" >&2
   echo "Build it first with:" >&2
-  echo "  swift build --product XToolMobileApp --swift-sdk $TRIPLE -c $CONFIGURATION" >&2
+  echo "  swift build --disable-automatic-resolution --product XToolMobileApp --sdk $IOS_SDK --triple $TRIPLE -c $CONFIGURATION" >&2
   exit 1
 fi
 
