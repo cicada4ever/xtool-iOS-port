@@ -85,6 +85,43 @@ final class IDEGitHubClient: ObservableObject {
         var id: String { path }
     }
 
+    /// Reads a stable snapshot of project files for a GitHub push.
+    /// Kept synchronous because DirectoryEnumerator cannot be iterated directly
+    /// from an async context with the current SDK.
+    static func filesForPush(in root: URL) throws -> [String: Data] {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+            options: []
+        ) else {
+            throw MobileProjectBuildError.invalid("Could not scan the local project.")
+        }
+
+        var localFiles: [String: Data] = [:]
+        var totalBytes = 0
+        for case let fileURL as URL in enumerator {
+            let relative = String(fileURL.path.dropFirst(root.path.count + 1))
+            if relative == ".xtool" || relative.hasPrefix(".xtool/") {
+                if relative == ".xtool" { enumerator.skipDescendants() }
+                continue
+            }
+            let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true else { continue }
+            let data = try Data(contentsOf: fileURL)
+            guard data.count <= 20_000_000 else {
+                throw MobileProjectBuildError.invalid("File exceeds the 20 MB push limit: \(relative)")
+            }
+            totalBytes += data.count
+            guard totalBytes <= 200_000_000, localFiles.count < 2000 else {
+                throw MobileProjectBuildError.invalid("Push supports up to 2,000 regular files / 200 MB.")
+            }
+            _ = try MobileWorkspaceTools.destination(relative, in: root)
+            localFiles[relative] = data
+        }
+        return localFiles
+    }
+
     static func localChanges(in root: URL) -> [LocalChange] {
         guard let checkout = checkout(in: root) else { return [] }
         let fm = FileManager.default
@@ -703,35 +740,7 @@ final class IDEGitHubClient: ObservableObject {
             throw MobileProjectBuildError.invalid("Could not read the current GitHub tree.")
         }
 
-        let fm = FileManager.default
-        var localFiles: [String: Data] = [:]
-        var totalBytes = 0
-        guard let enumerator = fm.enumerator(
-            at: root,
-            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
-            options: []
-        ) else {
-            throw MobileProjectBuildError.invalid("Could not scan the local project.")
-        }
-        for case let fileURL as URL in enumerator {
-            let relative = String(fileURL.path.dropFirst(root.path.count + 1))
-            if relative == ".xtool" || relative.hasPrefix(".xtool/") {
-                if relative == ".xtool" { enumerator.skipDescendants() }
-                continue
-            }
-            let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-            guard values.isRegularFile == true, values.isSymbolicLink != true else { continue }
-            let data = try Data(contentsOf: fileURL)
-            guard data.count <= 20_000_000 else {
-                throw MobileProjectBuildError.invalid("File exceeds the 20 MB push limit: \(relative)")
-            }
-            totalBytes += data.count
-            guard totalBytes <= 200_000_000, localFiles.count < 2000 else {
-                throw MobileProjectBuildError.invalid("Push supports up to 2,000 regular files / 200 MB.")
-            }
-            _ = try MobileWorkspaceTools.destination(relative, in: root)
-            localFiles[relative] = data
-        }
+        let localFiles = try Self.filesForPush(in: root)
 
         let changed = Set(localFiles.keys).union(checkout.files.keys)
             .filter { localFiles[$0].map(Self.hash) != checkout.files[$0]?.hash }
@@ -851,6 +860,14 @@ struct IDEGitHubView: View {
     @State private var diffTitle = "Diff"
     @State private var diffText = ""
     @State private var error = ""
+
+    private func refreshWorkingChanges() {
+        guard let root = projectRoot else {
+            workingChanges = []
+            return
+        }
+        workingChanges = IDEGitHubClient.localChanges(in: root)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
