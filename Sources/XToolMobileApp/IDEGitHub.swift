@@ -240,34 +240,52 @@ final class IDEGitHubClient: ObservableObject {
         }
     }
 
-    func selectRepository(_ fullName: String, defaultBranch: String) async {
+    func selectRepositoryImmediately(_ fullName: String, defaultBranch: String) {
         selectedRepository = fullName
         selectedBranch = defaultBranch
         branches = []
         loadingBranches = true
         lastError = ""
-        status = "Loading branches for \(fullName)…"
-        defer { loadingBranches = false }
+        status = "Selected \\(fullName). Loading branches…"
+    }
 
+    func loadBranches(for fullName: String, defaultBranch: String) async {
+        guard selectedRepository.caseInsensitiveCompare(fullName) == .orderedSame else { return }
         let parts = fullName.split(separator: "/")
         guard parts.count == 2 else {
-            lastError = "Invalid repository name."
+            if selectedRepository.caseInsensitiveCompare(fullName) == .orderedSame {
+                loadingBranches = false
+                lastError = "Invalid repository name."
+            }
             return
+        }
+
+        defer {
+            if selectedRepository.caseInsensitiveCompare(fullName) == .orderedSame {
+                loadingBranches = false
+            }
         }
 
         do {
             let values = try await apiArray(
-                "repos/\(component(String(parts[0])))/\(component(String(parts[1])))/branches?per_page=100"
+                "repos/\\(component(String(parts[0])))/\\(component(String(parts[1])))/branches?per_page=100"
             )
+            guard selectedRepository.caseInsensitiveCompare(fullName) == .orderedSame else { return }
             branches = values.compactMap { $0["name"] as? String }.sorted()
             if !branches.contains(selectedBranch) {
                 selectedBranch = branches.first ?? defaultBranch
             }
-            status = "Selected \(fullName). Choose a branch to import."
+            status = "Selected \\(fullName). Choose a branch to import."
         } catch {
+            guard selectedRepository.caseInsensitiveCompare(fullName) == .orderedSame else { return }
             lastError = String(describing: error)
             status = "Could not load repository branches."
         }
+    }
+
+    func selectRepository(_ fullName: String, defaultBranch: String) async {
+        selectRepositoryImmediately(fullName, defaultBranch: defaultBranch)
+        await loadBranches(for: fullName, defaultBranch: defaultBranch)
     }
 
     func connectToken(_ value: String) async {
