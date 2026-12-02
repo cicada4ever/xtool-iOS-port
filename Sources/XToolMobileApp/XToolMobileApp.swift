@@ -14,18 +14,20 @@ struct XToolMobileApp: App {
 
 private struct XToolRootView: View {
     var body: some View {
-        TabView {
-            IPABuilderView()
-                .tabItem {
-                    Label("Build", systemImage: "hammer")
-                }
-
-            PreviewCanvasView()
-                .tabItem {
-                    Label("Preview", systemImage: "rectangle.on.rectangle")
-                }
-        }
+        IPABuilderView()
     }
+}
+
+private enum WorkspaceTab: Hashable {
+    case project
+    case appearance
+    case preview
+    case build
+}
+
+private struct ManifestSetupRoute: Identifiable {
+    let id = UUID()
+    let root: URL
 }
 
 private struct ProminentGlassButtonModifier: ViewModifier {
@@ -41,6 +43,7 @@ private struct ProminentGlassButtonModifier: ViewModifier {
 
 private struct IPABuilderView: View {
     @State private var project: MobileProject?
+    @State private var selectedTab: WorkspaceTab = .project
     @State private var projectSourceIsGitHub = true
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -55,8 +58,7 @@ private struct IPABuilderView: View {
 
     @State private var showingProjectImporter = false
     @State private var showingGitHubImporter = false
-    @State private var showingManifestSetup = false
-    @State private var manifestSetupRoot: URL?
+    @State private var manifestSetupRoute: ManifestSetupRoute?
     @State private var isPreparingManifest = false
     @State private var manifestSetupReason = ""
     @State private var isLogExpanded = false
@@ -129,148 +131,250 @@ private struct IPABuilderView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if verticalSizeClass == .compact || horizontalSizeClass == .regular {
-                    landscapeLayout
-                } else {
-                    portraitLayout
+        TabView(selection: $selectedTab) {
+            NavigationStack {
+                projectWorkspace
+            }
+            .tabItem {
+                Label("Project", systemImage: "folder")
+            }
+            .tag(WorkspaceTab.project)
+
+            NavigationStack {
+                gatedWorkspace(title: "Appearance") {
+                    appearanceWorkspace
                 }
             }
-            .navigationTitle("IPA Builder")
-            .navigationBarTitleDisplayMode(verticalSizeClass == .compact ? .inline : .large)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                buildActionBar
+            .tabItem {
+                Label("Appearance", systemImage: "paintpalette")
             }
-            .fileImporter(
-                isPresented: $showingProjectImporter,
-                allowedContentTypes: [.folder],
-                allowsMultipleSelection: false
-            ) { result in
-                importProject(result)
+            .tag(WorkspaceTab.appearance)
+
+            NavigationStack {
+                gatedWorkspace(title: "Preview") {
+                    PreviewCanvasView()
+                }
+                .toolbar(.hidden, for: .navigationBar)
             }
-            .sheet(isPresented: $showingGitHubImporter) {
-                NavigationStack {
-                    IDEGitHubView(
-                        onOpen: { url in
-                            // Commit the imported project to the builder state before dismissing
-                            // the sheet, so the Build action always sees the completed selection.
-                            importProject(.success([url]))
-                            showingGitHubImporter = false
-                        },
-                        client: githubClient
-                    )
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showingGitHubImporter = false }
-                        }
+            .tabItem {
+                Label("Preview", systemImage: "rectangle.on.rectangle")
+            }
+            .tag(WorkspaceTab.preview)
+
+            NavigationStack {
+                gatedWorkspace(title: "Build") {
+                    buildWorkspace
+                }
+            }
+            .tabItem {
+                Label("Build", systemImage: "hammer")
+            }
+            .tag(WorkspaceTab.build)
+        }
+        .fileImporter(
+            isPresented: $showingProjectImporter,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            importProject(result)
+        }
+        .sheet(isPresented: $showingGitHubImporter) {
+            NavigationStack {
+                IDEGitHubView(
+                    onOpen: { url in
+                        importProject(.success([url]))
+                        showingGitHubImporter = false
+                    },
+                    client: githubClient
+                )
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showingGitHubImporter = false }
                     }
                 }
             }
-            .sheet(isPresented: $showingManifestSetup) {
-                NavigationStack {
-                    if let root = manifestSetupRoot {
-                        MobileAppManifestSetupView(root: root) { manifestURL in
-                            if let data = try? Data(contentsOf: manifestURL),
-                               let manifest = try? JSONDecoder().decode(MobileAppManifest.self, from: data) {
-                                appName = manifest.name
-                            }
-                            manifestSetupReason = ""
-                            appendLog("Saved project configuration: \(manifestURL.lastPathComponent)")
-                            showingManifestSetup = false
-                        }
+        }
+        .sheet(item: $manifestSetupRoute) { route in
+            NavigationStack {
+                MobileAppManifestSetupView(root: route.root) { manifestURL in
+                    if let data = try? Data(contentsOf: manifestURL),
+                       let manifest = try? JSONDecoder().decode(MobileAppManifest.self, from: data) {
+                        appName = manifest.name
                     }
+                    manifestSetupReason = ""
+                    appendLog("Saved project configuration: \\(manifestURL.lastPathComponent)")
+                    manifestSetupRoute = nil
                 }
             }
-            .sheet(isPresented: $showingVersionPicker) {
-                versionPickerSheet
-            }
-            .sheet(isPresented: $showingPreviousBuild) {
-                NavigationStack {
-                    Group {
+        }
+        .sheet(isPresented: $showingVersionPicker) {
+            versionPickerSheet
+        }
+        .sheet(isPresented: $showingPreviousBuild) {
+            NavigationStack {
+                Group {
+                    if let previousBuildLog {
+                        ScrollView {
+                            Text(previousBuildLog.preview)
+                                .font(.footnote.monospaced())
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding()
+                        }
+                    } else {
+                        VStack(spacing: 10) {
+                            Image(systemName: "doc.text")
+                                .font(.largeTitle)
+                                .foregroundStyle(.secondary)
+                            Text("No previous build log")
+                                .font(.headline)
+                            Text("A previous build report will appear here after a build.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding()
+                    }
+                }
+                .navigationTitle("Previous Build")
+                .toolbar {
+                    ToolbarItemGroup(placement: .confirmationAction) {
                         if let previousBuildLog {
-                            ScrollView {
-                                Text(previousBuildLog.preview)
-                                    .font(.footnote.monospaced())
-                                    .textSelection(.enabled)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding()
+                            ShareLink(item: previousBuildLog.reportURL) {
+                                Image(systemName: "square.and.arrow.up")
                             }
-                        } else {
-                            VStack(spacing: 10) {
-                                Image(systemName: "doc.text")
-                                    .font(.largeTitle)
-                                    .foregroundStyle(.secondary)
-                                Text("No previous build log")
-                                    .font(.headline)
-                                Text("A previous build report will appear here after a build.")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .multilineTextAlignment(.center)
-                            }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .padding()
+                            .accessibilityLabel("Share build report")
                         }
-                    }
-                    .navigationTitle("Previous Build")
-                    .toolbar {
-                        ToolbarItemGroup(placement: .confirmationAction) {
-                            if let previousBuildLog {
-                                ShareLink(item: previousBuildLog.reportURL) {
-                                    Image(systemName: "square.and.arrow.up")
-                                }
-                                .accessibilityLabel("Share build report")
-                            }
-                            Button("Done") { showingPreviousBuild = false }
-                        }
+                        Button("Done") { showingPreviousBuild = false }
                     }
                 }
             }
-            .onAppear {
-                discoverCompilerEngineIfNeeded()
-                discoverBundledRuntimeIfNeeded()
-                recoverPreviousBuildLog()
-            }
+        }
+        .onAppear {
+            discoverCompilerEngineIfNeeded()
+            discoverBundledRuntimeIfNeeded()
+            recoverPreviousBuildLog()
         }
     }
 
-    /// Portrait uses one native form with the primary action kept within thumb reach.
-    private var portraitLayout: some View {
+    private var projectWorkspace: some View {
         Form {
+            Section {
+                Label("STEP 1 OF 4", systemImage: "1.circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tint)
+                Text("Choose the source project you want to work on.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
             projectSection
+
+            if selectedProject != nil {
+                Section {
+                    Button {
+                        selectedTab = .appearance
+                    } label: {
+                        Label("Continue to Appearance", systemImage: "arrow.right")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .disabled(isPreparingManifest || isBuildingProject)
+                }
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle("Project")
+        .navigationBarTitleDisplayMode(.large)
+    }
+
+    private var appearanceWorkspace: some View {
+        Form {
+            Section {
+                Label("STEP 2 OF 4", systemImage: "2.circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tint)
+                Text("Customize the name, version, and app icon before building.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
             appDetailsSection
             appIconSection
+
+            Section {
+                Button {
+                    selectedTab = .preview
+                } label: {
+                    Label("Continue to Preview", systemImage: "arrow.right")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .disabled(isBuildingProject)
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    private var buildWorkspace: some View {
+        Form {
+            Section {
+                Label("STEP 4 OF 4", systemImage: "4.circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tint)
+                Text("Check the build environment, then create your unsigned IPA.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
             buildEnvironmentSection
+
+            if !hasBuildManifest {
+                Section {
+                    Label(
+                        "Project setup is required before building.",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .foregroundStyle(.orange)
+
+                    Button {
+                        if let root = selectedProject?.root {
+                            presentManifestSetup(for: root)
+                        }
+                    } label: {
+                        Label("Complete project setup", systemImage: "slider.horizontal.3")
+                    }
+                    .disabled(isPreparingManifest || selectedProject == nil)
+                }
+            }
+
             if latestIPA != nil {
                 outputSection
             }
+
             buildLogSection
         }
         .scrollDismissesKeyboard(.interactively)
-        .frame(maxWidth: 720)
-        .frame(maxWidth: .infinity)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            buildActionBar
+        }
     }
 
-    /// Wide and landscape layouts place project details beside build status and output.
-    private var landscapeLayout: some View {
-        HStack(spacing: 0) {
-            Form {
-                projectSection
-                appDetailsSection
+    @ViewBuilder
+    private func gatedWorkspace<Content: View>(
+        title: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        if selectedProject == nil {
+            ProjectRequiredWorkspaceView {
+                selectedTab = .project
             }
-            .frame(maxWidth: .infinity)
-
-            Form {
-                appIconSection
-                buildEnvironmentSection
-                if latestIPA != nil {
-                    outputSection
-                }
-                buildLogSection
-            }
-            .frame(maxWidth: .infinity)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+        } else {
+            content()
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.large)
         }
-        .scrollDismissesKeyboard(.interactively)
     }
 
     private var projectSection: some View {
@@ -335,8 +439,7 @@ private struct IPABuilderView: View {
                     }
 
                     Button {
-                        manifestSetupRoot = project.root
-                        showingManifestSetup = true
+                        presentManifestSetup(for: project.root)
                     } label: {
                         Label("Edit configuration", systemImage: "slider.horizontal.3")
                             .font(.footnote)
@@ -358,8 +461,7 @@ private struct IPABuilderView: View {
                     }
 
                     Button {
-                        manifestSetupRoot = project.root
-                        showingManifestSetup = true
+                        presentManifestSetup(for: project.root)
                     } label: {
                         Label("Complete project setup", systemImage: "slider.horizontal.3")
                             .font(.footnote)
@@ -669,6 +771,10 @@ private struct IPABuilderView: View {
         }
     }
 
+    private func presentManifestSetup(for root: URL) {
+        manifestSetupRoute = ManifestSetupRoute(root: root)
+    }
+
     private func buildProjectIPA() {
         guard !isBuildingProject else { return }
         guard let project = selectedProject else {
@@ -888,5 +994,41 @@ private struct IPABuilderView: View {
                 totalSteps = max(total, 1)
             }
         }
+    }
+}
+
+
+private struct ProjectRequiredWorkspaceView: View {
+    let onOpenProject: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "folder.badge.plus")
+                .font(.system(size: 42, weight: .light))
+                .foregroundStyle(.secondary)
+
+            VStack(spacing: 6) {
+                Text("Import a project first")
+                    .font(.title3.weight(.semibold))
+                Text(
+                    "This step unlocks after you import a project from GitHub " +
+                    "or choose a project folder from Files."
+                )
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: 320)
+
+            Button(action: onOpenProject) {
+                Label("Go to Project", systemImage: "arrow.left")
+                    .frame(minWidth: 170)
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(28)
+        .background(Color(uiColor: .systemGroupedBackground))
     }
 }
