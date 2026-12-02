@@ -24,7 +24,8 @@ private struct IPABuilderView: View {
 
     @State private var showingProjectImporter = false
     @State private var showingGitHubImporter = false
-    @State private var showingBuildLog = false
+    @State private var isLogExpanded = false
+    @State private var showingPreviousBuild = false
     @State private var isBuildingProject = false
     @State private var projectBuildProgress: MobileBuildProgress?
     @State private var latestIPA: URL?
@@ -117,7 +118,7 @@ private struct IPABuilderView: View {
                     }
                 }
             }
-            .sheet(isPresented: $showingBuildLog) {
+            .sheet(isPresented: $showingPreviousBuild) {
                 NavigationStack {
                     Group {
                         if let previousBuildLog {
@@ -129,11 +130,18 @@ private struct IPABuilderView: View {
                                     .padding()
                             }
                         } else {
-                            ContentUnavailableView(
-                                "No previous build log",
-                                systemImage: "doc.text",
-                                description: Text("A saved build log will appear here after a build.")
-                            )
+                            VStack(spacing: 10) {
+                                Image(systemName: "doc.text")
+                                    .font(.largeTitle)
+                                    .foregroundStyle(.secondary)
+                                Text("No previous build log")
+                                    .font(.headline)
+                                Text("A saved build log will appear here after a build.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .padding()
                         }
                     }
                     .navigationTitle("Previous Build")
@@ -336,7 +344,7 @@ private struct IPABuilderView: View {
     }
 
     private var logCard: some View {
-        DisclosureGroup(isExpanded: $showingBuildLog) {
+        DisclosureGroup(isExpanded: $isLogExpanded) {
             VStack(alignment: .leading, spacing: 10) {
                 ScrollView {
                     Text(logLines.suffix(180).joined(separator: "\n"))
@@ -358,7 +366,7 @@ private struct IPABuilderView: View {
 
                     if previousBuildLog != nil {
                         Button("Previous report") {
-                            showingBuildLog = true
+                            showingPreviousBuild = true
                         }
                         .font(.caption)
                     }
@@ -425,22 +433,22 @@ private struct IPABuilderView: View {
         }
         guard hasBuildManifest else {
             appendLog("Build stopped: this project needs xtool-mobile.json. Prepare the project on a compatible build host first.")
-            showingBuildLog = true
+            showingPreviousBuild = true
             return
         }
         guard let toolchain else {
             appendLog("Build stopped: the bundled iOS SDK/runtime is not ready. \(runtimeStatus)")
-            showingBuildLog = true
+            showingPreviousBuild = true
             return
         }
         guard let engine = compilerEngine else {
             appendLog("Build stopped: the compiler engine is unavailable. \(compilerEngineStatus)")
-            showingBuildLog = true
+            isLogExpanded = true
             return
         }
         guard engine.supportsClangFrontend, engine.supportsMachOLLD else {
             appendLog("Build stopped: the bundled compiler is missing its Clang frontend or Mach-O linker.")
-            showingBuildLog = true
+            isLogExpanded = true
             return
         }
 
@@ -499,7 +507,7 @@ private struct IPABuilderView: View {
             }
         } catch {
             appendLog("Cannot start build: \(error)")
-            showingBuildLog = true
+            isLogExpanded = true
         }
     }
 
