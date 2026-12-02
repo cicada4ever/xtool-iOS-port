@@ -124,15 +124,20 @@ public enum MobileAppManifestGenerator {
         for case let url as URL in enumerator {
             let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey])
             if values?.isDirectory == true {
-                if ignoredDirectoryNames.contains(url.lastPathComponent.lowercased()) {
+                let lowerName = url.lastPathComponent.lowercased()
+                if ignoredDirectoryNames.contains(lowerName) ||
+                    lowerName.hasSuffix("tests") ||
+                    lowerName.hasSuffix("test") {
                     enumerator.skipDescendants()
                 }
                 continue
             }
+            let lowerName = url.lastPathComponent.lowercased()
             guard values?.isRegularFile == true,
                   url.pathExtension.lowercased() == "swift",
-                  !url.lastPathComponent.hasSuffix("Tests.swift"),
-                  !url.lastPathComponent.hasSuffix("Test.swift"),
+                  lowerName != "package.swift",
+                  !lowerName.hasSuffix("tests.swift"),
+                  !lowerName.hasSuffix("test.swift"),
                   url.path.hasPrefix(rootPrefix) else {
                 continue
             }
