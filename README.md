@@ -20,6 +20,7 @@ This repository's main focus is **XTool Mobile**, a focused iPhone and iPad IPA 
 | Persistent build logs / interrupted-build recovery | Implemented |
 | Module cache | Implemented |
 | GitHub project import | Implemented through the GitHub API; public repositories need no sign-in, private repositories use a fine-grained token |
+| Starter manifest generation | Automatically creates a single-target manifest for a detected app entry point; ambiguous or unrecognized entry points require user selection |
 | On-device code signing / provisioning | **Not performed by the mobile build pipeline** |
 | Arbitrary `Package.swift` evaluation and dependency fetching | **Not yet available on-device** |
 | SwiftPM plugins / macro executables | **Not yet available on-device** |
@@ -62,7 +63,7 @@ A normal mobile project workflow is:
 2. XTool checks for xtool-mobile.json and automatically generates a starter manifest when it can identify one Swift app entry point. Ambiguous projects open the project setup form.
 3. Review the generated bundle identifier and any setup fields that need attention.
 4. Tap **Build IPA**.
-4. XTool compiles targets in dependency order, links the executable, assembles the app bundle, copies resources, and packages `Payload/` as an IPA.
+5. XTool compiles targets in dependency order, links the executable, assembles the app bundle, copies resources, and packages `Payload/` as an IPA.
 5. Tap **Export IPA** to save or share the unsigned IPA.
 6. Sign/install it using your existing iOS signing workflow.
 
