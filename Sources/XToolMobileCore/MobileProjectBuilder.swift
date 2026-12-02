@@ -35,10 +35,44 @@ public enum MobileProjectBuilder {
         outputDirectory: URL,
         log: @escaping @Sendable (String) -> Void = { _ in },
         isCancelled: @escaping @Sendable () -> Bool = { false },
-        appIcon: MobileAppIconAssets? = nil
+        appIcon: MobileAppIconAssets? = nil,
+        appName: String? = nil,
+        appVersion: String? = nil
     ) throws -> MobileProjectBuildOutput {
         let fm = FileManager.default
         let manifest = try MobileAppManifest.load(from: project.root)
+        let requestedAppName = appName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let displayName = requestedAppName.isEmpty ? manifest.name : requestedAppName
+        var fileName = displayName
+            .components(separatedBy: CharacterSet(charactersIn: "/\\:"))
+            .joined(separator: "-")
+        var fileNameTrimCharacters = CharacterSet.whitespacesAndNewlines
+        fileNameTrimCharacters.insert(charactersIn: ".")
+        fileName = fileName.trimmingCharacters(in: fileNameTrimCharacters)
+        if fileName.lowercased().hasSuffix(".ipa") {
+            fileName = String(fileName.dropLast(4)).trimmingCharacters(in: fileNameTrimCharacters)
+        }
+        guard !fileName.isEmpty else {
+            throw MobileProjectBuildError.invalid("The app name cannot be used as an IPA filename")
+        }
+
+        let bundleShortVersion: String
+        let bundleBuildVersion: String
+        if let appVersion, !appVersion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let components = appVersion.split(separator: ".", omittingEmptySubsequences: false)
+            let values = components.compactMap { Int($0) }
+            guard components.count == 3,
+                  values.count == 3,
+                  values.allSatisfy({ (0...100).contains($0) }) else {
+                throw MobileProjectBuildError.invalid("App version must contain three numbers from 0 to 100")
+            }
+            bundleShortVersion = values.map(String.init).joined(separator: ".")
+            bundleBuildVersion = bundleShortVersion
+        } else {
+            bundleShortVersion = manifest.shortVersion ?? "1.0"
+            bundleBuildVersion = manifest.buildVersion ?? "1"
+        }
+
         let targets = try manifest.orderedTargets()
         let appExtensions = manifest.extensions ?? []
         let totalProgress = targets.count + appExtensions.count + 2
@@ -479,7 +513,7 @@ public enum MobileProjectBuilder {
                 )
             }
 
-            let ipa = work.appendingPathComponent("\(manifest.name)-unsigned.ipa")
+            let ipa = work.appendingPathComponent("\(fileName).ipa")
             var extraPlist: [String: Any]
             if let path = manifest.infoPlist {
                 guard let dict = try PropertyListSerialization.propertyList(
@@ -513,6 +547,11 @@ public enum MobileProjectBuilder {
                 extraPlist["CFBundleIconFiles"] = appIcon.iconFileNames
             }
 
+            extraPlist["CFBundleDisplayName"] = displayName
+            extraPlist["CFBundleName"] = displayName
+            extraPlist["CFBundleShortVersionString"] = bundleShortVersion
+            extraPlist["CFBundleVersion"] = bundleBuildVersion
+
             try stage("Packaging unsigned IPA")
             try MobileIPAPackager.packageUnsignedIPA(
                 executableURL: executable,
@@ -520,9 +559,9 @@ public enum MobileProjectBuilder {
                     productName: manifest.name,
                     executableName: manifest.name,
                     bundleIdentifier: manifest.bundleIdentifier,
-                    displayName: manifest.name,
-                    shortVersion: manifest.shortVersion ?? "1.0",
-                    buildVersion: manifest.buildVersion ?? "1",
+                    displayName: displayName,
+                    shortVersion: bundleShortVersion,
+                    buildVersion: bundleBuildVersion,
                     minimumOSVersion: manifest.deploymentTarget
                 ),
                 additionalFiles: files,
