@@ -628,7 +628,7 @@ struct IDEGitHubView: View {
         .navigationTitle("GitHub")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
                     showingAccountSheet = true
                 } label: {
@@ -670,7 +670,7 @@ struct IDEGitHubView: View {
                     Menu {
                         ForEach(client.branches, id: \.self) { value in
                             Button {
-                                withAnimation(.snappy(duration: 0.22)) {
+                                withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
                                     client.selectedBranch = value
                                     branch = value
                                 }
@@ -818,13 +818,19 @@ struct IDEGitHubView: View {
                 .frame(maxWidth: .infinity, minHeight: 66)
                 .transition(.opacity)
             } else if filteredRepositories.isEmpty {
-                ContentUnavailableView(
-                    "No repositories",
-                    systemImage: "folder",
-                    description: Text(repositorySearch.isEmpty ? "No repositories are available for this account." : "Try a different search.")
-                )
+                VStack(spacing: 7) {
+                    Image(systemName: "folder")
+                        .font(.title2)
+                        .foregroundStyle(.tertiary)
+                    Text("No repositories")
+                        .font(.subheadline.weight(.medium))
+                    Text(repositorySearch.isEmpty ? "No repositories are available for this account." : "Try a different search.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
+                .padding(.vertical, 18)
                 .transition(.opacity)
             } else {
                 VStack(spacing: 3) {
