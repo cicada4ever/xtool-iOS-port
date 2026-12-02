@@ -475,14 +475,19 @@ final class IDEGitHubClient: ObservableObject {
         status = "Imported \(repository) · \(branch) · \(commitSHA.prefix(8))"
     }
 
-    func perform(repository: String, branch: String, root: URL, completion: @escaping (URL) -> Void) {
+    func perform(
+        repository: String,
+        branch: String,
+        root: URL,
+        completion: @escaping @MainActor (URL) -> Void
+    ) {
         guard !busy else { return }
         busy = true
         lastError = ""
         downloadTotal = 0
         downloadCompleted = 0
         status = "Preparing GitHub import…"
-        operation = Task {
+        operation = Task { @MainActor in
             defer { busy = false }
             do {
                 try await synchronize(repository: repository, branch: branch, root: root)
