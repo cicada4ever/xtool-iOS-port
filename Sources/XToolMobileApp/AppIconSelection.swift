@@ -145,7 +145,7 @@ enum AppIconSelection {
         try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
 
         let staging = parent.appendingPathComponent(
-            ".XToolIcon-(UUID().uuidString)",
+            ".XToolIcon-\\(UUID().uuidString)",
             isDirectory: true
         )
         try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -168,7 +168,7 @@ enum AppIconSelection {
         }
 
         let backup = parent.appendingPathComponent(
-            ".XToolIconBackup-(UUID().uuidString)",
+            ".XToolIconBackup-\\(UUID().uuidString)",
             isDirectory: true
         )
         let hadPreviousAssets = fileManager.fileExists(atPath: directory.path)
@@ -209,9 +209,12 @@ enum AppIconSelection {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = false
+        format.opaque = true
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
 
-        return renderer.image { _ in
+        return renderer.image { context in
+            UIColor.black.setFill()
+            context.cgContext.fill(CGRect(origin: .zero, size: size))
             let scale = max(
                 size.width / image.size.width,
                 size.height / image.size.height
