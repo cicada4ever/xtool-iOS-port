@@ -9,7 +9,23 @@ import XToolMobileCore
 struct XToolMobileApp: App {
     var body: some Scene {
         WindowGroup {
+            XToolRootView()
+        }
+    }
+}
+
+private struct XToolRootView: View {
+    var body: some View {
+        TabView {
             IPABuilderView()
+                .tabItem {
+                    Label("Build", systemImage: "hammer")
+                }
+
+            PreviewCanvasView()
+                .tabItem {
+                    Label("Preview", systemImage: "rectangle.on.rectangle")
+                }
         }
     }
 }
