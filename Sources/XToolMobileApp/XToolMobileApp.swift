@@ -587,7 +587,7 @@ private struct IPABuilderView: View {
                 runtimeStatus = "Bundled iOS SDK is ready."
                 appendLog(runtimeStatus)
             } catch {
-                runtimeStatus = "Could not prepare the bundled iOS SDK: \(error.localizedDescription)"
+                runtimeStatus = "Could not prepare the bundled iOS SDK: \(String(describing: error))"
                 appendLog(runtimeStatus)
             }
             isPreparingBundledRuntime = false
