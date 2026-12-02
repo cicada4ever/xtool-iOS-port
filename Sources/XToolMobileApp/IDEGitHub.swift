@@ -506,7 +506,7 @@ final class IDEGitHubClient: ObservableObject {
 }
 
 struct IDEGitHubView: View {
-    let onOpen: (URL) -> Void
+    let onOpen: @MainActor (URL) -> Void
     @ObservedObject var client: IDEGitHubClient
 
     @State private var repository = ""
