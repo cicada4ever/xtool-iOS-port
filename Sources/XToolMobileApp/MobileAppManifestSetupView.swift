@@ -18,7 +18,7 @@ struct MobileAppManifestSetupView: View {
 
     private var canSave: Bool {
         guard let discovery,
-              discovery.entryPoints.contains(where: { $0.path == entryPointPath }),
+              discovery.swiftSources.contains(entryPointPath),
               !appName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !targetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -73,14 +73,20 @@ struct MobileAppManifestSetupView: View {
                                 .multilineTextAlignment(.trailing)
                                 .lineLimit(2)
                         }
-                    } else {
-                        TextField("Sources/MyApp/App.swift", text: $entryPointPath)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
+                    } else if !discovery.swiftSources.isEmpty {
+                        Picker("App source file", selection: $entryPointPath) {
+                            ForEach(discovery.swiftSources, id: \.self) { path in
+                                Text(path).tag(path)
+                            }
+                        }
                         Text(
-                            "No @main app entry point was found. Add a SwiftUI App or UIKit " +
-                            "app entry point first, then reopen this setup."
+                            "No entry point was detected automatically. Choose the Swift " +
+                            "file that contains your app's @main declaration."
                         )
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("No Swift source files were found. Add your app source files and reopen project setup.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -176,14 +182,18 @@ struct MobileAppManifestSetupView: View {
             appName = result.1?.name ?? result.0.projectName
             bundleIdentifier = result.1?.bundleIdentifier ?? result.0.suggestedBundleIdentifier
             deploymentTarget = result.1?.deploymentTarget ?? "16.0"
-            targetName = result.1?.executableTarget ?? result.0.entryPoints.first?.typeName ?? "App"
+            targetName = result.1?.executableTarget ??
+                result.0.entryPoints.first?.typeName ??
+                result.0.swiftSources.first.map {
+                    URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent
+                } ?? "App"
 
             if let existing = result.1,
                let existingTarget = existing.targets.first,
                let selected = result.0.entryPoints.first(where: { existingTarget.sources.contains($0.path) }) {
                 entryPointPath = selected.path
             } else {
-                entryPointPath = result.0.entryPoints.first?.path ?? ""
+                entryPointPath = result.0.entryPoints.first?.path ?? result.0.swiftSources.first ?? ""
             }
         } catch {
             errorMessage = error.localizedDescription
