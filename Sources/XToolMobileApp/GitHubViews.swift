@@ -142,7 +142,11 @@ struct IDEGitHubView: View {
             importActionBar
         }
         .sheet(isPresented: $showingAccountSheet) {
-            accountSheet
+            GitHubAccountSheet(
+                client: client,
+                isPresented: $showingAccountSheet,
+                personalToken: $personalToken
+            )
         }
         .animation(.easeInOut(duration: 0.22), value: client.account)
         .animation(.easeInOut(duration: 0.22), value: client.selectedRepository)
@@ -488,7 +492,39 @@ struct IDEGitHubView: View {
         .animation(.easeInOut(duration: 0.18), value: client.downloadCompleted)
     }
 
-    private var accountSheet: some View {
+    private func importRepository() {
+        guard canImport else { return }
+        guard let documentsDirectory = FileManager.default.urls(
+            for: .documentDirectory,
+            in: .userDomainMask
+        ).first else {
+            client.status = "The app's Documents folder is unavailable."
+            return
+        }
+
+        do {
+            let projects = documentsDirectory.appendingPathComponent("Projects", isDirectory: true)
+            try FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
+            let root = projects.appendingPathComponent(
+                "GitHub-\(UUID().uuidString.prefix(8))",
+                isDirectory: true
+            )
+            client.perform(repository: normalizedRepository, branch: importBranch, root: root) { url in
+                onOpen(url)
+            }
+        } catch {
+            client.lastError = String(describing: error)
+            client.status = "Could not create a project folder"
+        }
+    }
+}
+
+private struct GitHubAccountSheet: View {
+    @ObservedObject var client: IDEGitHubClient
+    @Binding var isPresented: Bool
+    @Binding var personalToken: String
+
+    var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 18) {
                 if !client.account.isEmpty {
@@ -512,7 +548,7 @@ struct IDEGitHubView: View {
 
                     Button(role: .destructive) {
                         client.logout()
-                        showingAccountSheet = false
+                        isPresented = false
                     } label: {
                         Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
                             .frame(maxWidth: .infinity)
@@ -537,7 +573,7 @@ struct IDEGitHubView: View {
                                 if client.lastError.isEmpty {
                                     personalToken = ""
                                     await client.loadRepositories()
-                                    showingAccountSheet = false
+                                    isPresented = false
                                 }
                             }
                         } label: {
@@ -575,37 +611,11 @@ struct IDEGitHubView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
-                        showingAccountSheet = false
+                        isPresented = false
                     }
                 }
             }
         }
         .presentationDetents([.medium, .large])
-    }
-
-    private func importRepository() {
-        guard canImport else { return }
-        guard let documentsDirectory = FileManager.default.urls(
-            for: .documentDirectory,
-            in: .userDomainMask
-        ).first else {
-            client.status = "The app's Documents folder is unavailable."
-            return
-        }
-
-        do {
-            let projects = documentsDirectory.appendingPathComponent("Projects", isDirectory: true)
-            try FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
-            let root = projects.appendingPathComponent(
-                "GitHub-\(UUID().uuidString.prefix(8))",
-                isDirectory: true
-            )
-            client.perform(repository: normalizedRepository, branch: importBranch, root: root) { url in
-                onOpen(url)
-            }
-        } catch {
-            client.lastError = String(describing: error)
-            client.status = "Could not create a project folder"
-        }
     }
 }
