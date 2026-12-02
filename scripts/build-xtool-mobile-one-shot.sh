@@ -189,10 +189,18 @@ run_all() {
 
   echo
   echo '=== XTool Mobile app build ==='
+  IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+  [[ -d "$IOS_SDK" ]] || {
+    echo "error: iPhoneOS SDK not found: $IOS_SDK" >&2
+    return 1
+  }
+  echo "iPhoneOS SDK: $IOS_SDK"
+  echo "iOS target:   $TRIPLE (deployment target from Package.swift)"
   swift build \
     --disable-automatic-resolution \
     --product XToolMobileApp \
-    --swift-sdk "$TRIPLE" \
+    --sdk "$IOS_SDK" \
+    --triple "$TRIPLE" \
     -c "$CONFIGURATION"
 
   echo
