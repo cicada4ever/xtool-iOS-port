@@ -1,4 +1,6 @@
+import Foundation
 import SwiftUI
+import UIKit
 
 enum WorkspaceTab: Hashable {
     case project
