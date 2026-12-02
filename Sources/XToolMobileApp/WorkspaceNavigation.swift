@@ -48,3 +48,88 @@ struct ProjectRequiredWorkspaceView: View {
         .background(Color(uiColor: .systemGroupedBackground))
     }
 }
+
+
+struct WorkspaceTabContainer<
+    ProjectContent: View,
+    AppearanceContent: View,
+    PreviewContent: View,
+    BuildContent: View
+>: View {
+    @Binding var selection: WorkspaceTab
+
+    let project: ProjectContent
+    let appearance: AppearanceContent
+    let preview: PreviewContent
+    let build: BuildContent
+
+    init(
+        selection: Binding<WorkspaceTab>,
+        @ViewBuilder project: () -> ProjectContent,
+        @ViewBuilder appearance: () -> AppearanceContent,
+        @ViewBuilder preview: () -> PreviewContent,
+        @ViewBuilder build: () -> BuildContent
+    ) {
+        self._selection = selection
+        self.project = project()
+        self.appearance = appearance()
+        self.preview = preview()
+        self.build = build()
+    }
+
+    @ViewBuilder
+    var body: some View {
+        if #available(iOS 18.0, *) {
+            modernTabs
+        } else {
+            legacyTabs
+        }
+    }
+
+    private var modernTabs: some View {
+        TabView(selection: $selection) {
+            Tab("Project", systemImage: "folder", value: .project) {
+                project
+            }
+            Tab("Appearance", systemImage: "paintpalette", value: .appearance) {
+                appearance
+            }
+            Tab("Preview", systemImage: "rectangle.on.rectangle", value: .preview) {
+                preview
+            }
+            Tab("Build", systemImage: "hammer", value: .build) {
+                build
+            }
+        }
+    }
+
+    // iOS 16–17 require tabItem; iOS 18 and later use the modern Tab API above.
+    @available(iOS, deprecated: 18.0, message: "Use the modern Tab API on iOS 18 and later.")
+    private var legacyTabs: some View {
+        TabView(selection: $selection) {
+            project
+                .tabItem {
+                    Label("Project", systemImage: "folder")
+                }
+                .tag(WorkspaceTab.project)
+
+            appearance
+                .tabItem {
+                    Label("Appearance", systemImage: "paintpalette")
+                }
+                .tag(WorkspaceTab.appearance)
+
+            preview
+                .tabItem {
+                    Label("Preview", systemImage: "rectangle.on.rectangle")
+                }
+                .tag(WorkspaceTab.preview)
+
+            build
+                .tabItem {
+                    Label("Build", systemImage: "hammer")
+                }
+                .tag(WorkspaceTab.build)
+        }
+    }
+}
