@@ -5,6 +5,8 @@ import XToolMobileCore
 
 @main
 struct XToolMobileApp: App {
+    @UIApplicationDelegateAdaptor(MobileApplicationDelegate.self) private var appDelegate
+
     var body: some Scene {
         WindowGroup {
             XToolRootView()
@@ -746,6 +748,18 @@ extension IPABuilderView {
     }
 
     private func buildProjectIPA() async {
+        await MobileBackgroundExecution.shared.perform(
+            title: "Building IPA",
+            subtitle: selectedProjectRecord?.name ?? "XTool",
+            onExpiration: {
+                projectBuildProgress?.cancel()
+            }
+        ) {
+            await buildProjectIPAWork()
+        }
+    }
+
+    private func buildProjectIPAWork() async {
         guard !isBuildingProject else { return }
         guard let record = selectedProjectRecord,
               let project = selectedProject else {
@@ -959,6 +973,11 @@ extension IPABuilderView {
                let total = Int(parts[1]) {
                 completedSteps = done
                 totalSteps = max(total, 1)
+                MobileBackgroundExecution.shared.updateProgress(
+                    completed: done,
+                    total: total,
+                    subtitle: "Building · Step \(done) of \(total)"
+                )
             }
         }
     }
