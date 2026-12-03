@@ -232,21 +232,10 @@ struct ProjectLibraryHomeView: View {
             Text("This removes the project's source folder, saved builds, logs, notes and artifacts from this device.")
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .navigationBarTrailing) {
                 Menu {
                     Button(action: onCreate) {
                         Label("New project", systemImage: "plus")
-                    }
-                    Divider()
-                    Button {
-                        layout = "grid"
-                    } label: {
-                        Label("Grid view", systemImage: "square.grid.2x2")
-                    }
-                    Button {
-                        layout = "list"
-                    } label: {
-                        Label("List view", systemImage: "list.bullet")
                     }
                 } label: {
                     Image(systemName: "plus")
