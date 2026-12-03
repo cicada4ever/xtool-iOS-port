@@ -231,22 +231,6 @@ struct ProjectLibraryHomeView: View {
         } message: {
             Text("This removes the project's source folder, saved builds, logs, notes and artifacts from this device.")
         }
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Menu {
-                    Button(action: onCreate) {
-                        Label("New project", systemImage: "plus")
-                    }
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 38, height: 38)
-                        .background(Color.accentColor, in: Circle())
-                }
-                .accessibilityLabel("Create project")
-            }
-        }
     }
 
     private var emptyState: some View {
@@ -344,6 +328,14 @@ struct ProjectLibraryHomeView: View {
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) {
+                projectToDelete = project
+                showingDeleteConfirmation = true
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
         .contextMenu {
             Button(role: .destructive) {
                 projectToDelete = project
