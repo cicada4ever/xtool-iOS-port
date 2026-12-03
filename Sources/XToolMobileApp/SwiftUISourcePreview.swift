@@ -123,7 +123,7 @@ enum SwiftUISourcePreview {
         for rawLine in lines {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             guard shouldParse(line) else { continue }
-            let indent = rawLine.prefix(while: { $0 == " " || $0 == "\\t" }).count
+            let indent = rawLine.prefix(while: { $0 == " " || $0 == "\t" }).count
             while let last = stack.last, indent <= last.indent {
                 stack.removeLast()
             }
