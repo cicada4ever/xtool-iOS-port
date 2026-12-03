@@ -121,6 +121,10 @@ cat > "$APP/Info.plist" <<EOF
     <string>0.3</string>
     <key>CFBundleVersion</key>
     <string>3</string>
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+    <array>
+        <string>${BUNDLE_ID}.continuedProcessingTask.*</string>
+    </array>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>MinimumOSVersion</key>
