@@ -90,7 +90,7 @@ struct BuildActionSection: View {
                         Text(phase.isEmpty ? "Starting build…" : phase)
                             .lineLimit(2)
                         Spacer()
-                        Text("\\(completedSteps)/\\(max(totalSteps, 1))")
+                        Text("\(completedSteps)/\(max(totalSteps, 1))")
                             .monospacedDigit()
                     }
                     .font(.footnote)
