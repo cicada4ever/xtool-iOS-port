@@ -664,5 +664,8 @@ struct IDEGitHubAccountView: View {
                 dismiss()
             }
         }
+        .task {
+            await client.restoreAccount()
+        }
     }
 }
