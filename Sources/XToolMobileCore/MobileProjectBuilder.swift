@@ -563,7 +563,6 @@ public enum MobileProjectBuilder {
                 var bundleIcons = extraPlist["CFBundleIcons"] as? [String: Any] ?? [:]
 
                 if !appIcon.iconFileNames.isEmpty {
-                    // Custom primary PNGs replace an existing asset-catalog icon name.
                     extraPlist.removeValue(forKey: "CFBundleIconName")
                     let primaryIcon: [String: Any] = [
                         "CFBundleIconFiles": appIcon.iconFileNames,
@@ -592,7 +591,9 @@ public enum MobileProjectBuilder {
                 if !alternateIcons.isEmpty {
                     bundleIcons["CFBundleAlternateIcons"] = alternateIcons
                 }
-                extraPlist["CFBundleIcons"] = bundleIcons
+                if !bundleIcons.isEmpty {
+                    extraPlist["CFBundleIcons"] = bundleIcons
+                }
             }
 
             extraPlist["CFBundleDisplayName"] = displayName
