@@ -99,59 +99,30 @@ enum SwiftUISourcePreview {
         }
     }
 
+    private static let containerKinds: Set<String> = [
+        "VStack", "HStack", "ZStack", "LazyVStack", "LazyHStack",
+        "ScrollView", "List", "Form", "Section", "Group", "NavigationStack",
+        "NavigationView", "NavigationSplitView", "TabView", "Grid",
+        "LazyVGrid", "LazyHGrid", "Menu", "DisclosureGroup", "GeometryReader",
+        "ForEach", "Button"
+    ]
+
+    private static let leafKinds: Set<String> = [
+        "Text", "Image", "Label", "TextField", "SecureField", "TextEditor",
+        "Toggle", "Slider", "Stepper", "DatePicker", "ColorPicker",
+        "ProgressView", "Spacer", "Divider", "Rectangle", "RoundedRectangle",
+        "Circle", "Capsule", "Ellipse", "Color", "Link", "NavigationLink"
+    ]
+
     static func parse(_ source: String) -> SwiftUIPreviewNode {
         let lines = source.components(separatedBy: .newlines)
-        let containerKinds: Set<String> = [
-            "VStack", "HStack", "ZStack", "LazyVStack", "LazyHStack",
-            "ScrollView", "List", "Form", "Section", "Group", "NavigationStack",
-            "NavigationView", "NavigationSplitView", "TabView", "Grid",
-            "LazyVGrid", "LazyHGrid", "Menu", "DisclosureGroup", "GeometryReader",
-            "ForEach", "Button"
-        ]
-        let leafKinds: Set<String> = [
-            "Text", "Image", "Label", "TextField", "SecureField", "TextEditor",
-            "Toggle", "Slider", "Stepper", "DatePicker", "ColorPicker",
-            "ProgressView", "Spacer", "Divider", "Rectangle", "RoundedRectangle",
-            "Circle", "Capsule", "Ellipse", "Color", "Link", "NavigationLink"
-        ]
-
         var roots: [SwiftUIPreviewNode] = []
         var stack: [(indent: Int, path: [Int])] = []
         var serial = 0
 
-        func childCount(of path: [Int], in nodes: [SwiftUIPreviewNode]) -> Int {
-            guard let first = path.first else { return nodes.count }
-            guard nodes.indices.contains(first) else { return 0 }
-            if path.count == 1 {
-                return nodes[first].children.count
-            }
-            return childCount(of: Array(path.dropFirst()), in: nodes[first].children)
-        }
-
-        func append(
-            _ node: SwiftUIPreviewNode,
-            at path: [Int],
-            into nodes: inout [SwiftUIPreviewNode]
-        ) {
-            guard let first = path.first else {
-                nodes.append(node)
-                return
-            }
-            guard nodes.indices.contains(first) else { return }
-            if path.count == 1 {
-                nodes[first].children.append(node)
-            } else {
-                append(node, at: Array(path.dropFirst()), into: &nodes[first].children)
-            }
-        }
-
         for rawLine in lines {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.isEmpty || line.hasPrefix("//") || line.hasPrefix(".") ||
-                line.hasPrefix("@") || line == "}" || line.hasPrefix("else") ||
-                line.hasPrefix("if ") || line.hasPrefix("switch ") || line.hasPrefix("case ") {
-                continue
-            }
+            guard shouldParse(line) else { continue }
             let indent = rawLine.prefix(while: { $0 == " " || $0 == "\\t" }).count
             while let last = stack.last, indent <= last.indent {
                 stack.removeLast()
@@ -160,19 +131,8 @@ enum SwiftUISourcePreview {
             guard let kind = firstViewKind(in: line, kinds: containerKinds.union(leafKinds)) else {
                 continue
             }
-            let title = firstStringLiteral(in: line) ?? fallbackTitle(kind)
-            let symbol = argument(after: "systemImage:", in: line) ?? ""
-            let spacing = number(after: "spacing:", in: line) ?? 12
             serial += 1
-            let node = SwiftUIPreviewNode(
-                id: "preview-node-\\(serial)",
-                kind: kind,
-                title: title,
-                symbol: symbol,
-                spacing: spacing,
-                children: []
-            )
-
+            let node = makeNode(kind: kind, line: line, serial: serial)
             let parentPath = stack.last?.path ?? []
             let childIndex = childCount(of: parentPath, in: roots)
             append(node, at: parentPath, into: &roots)
@@ -201,6 +161,53 @@ enum SwiftUISourcePreview {
             spacing: 12,
             children: roots
         )
+    }
+
+    private static func shouldParse(_ line: String) -> Bool {
+        !line.isEmpty &&
+        !line.hasPrefix("//") &&
+        !line.hasPrefix(".") &&
+        !line.hasPrefix("@") &&
+        line != "}" &&
+        !line.hasPrefix("else") &&
+        !line.hasPrefix("if ") &&
+        !line.hasPrefix("switch ") &&
+        !line.hasPrefix("case ")
+    }
+
+    private static func makeNode(kind: String, line: String, serial: Int) -> SwiftUIPreviewNode {
+        SwiftUIPreviewNode(
+            id: "preview-node-\\(serial)",
+            kind: kind,
+            title: firstStringLiteral(in: line) ?? fallbackTitle(kind),
+            symbol: argument(after: "systemImage:", in: line) ?? "",
+            spacing: number(after: "spacing:", in: line) ?? 12,
+            children: []
+        )
+    }
+
+    private static func childCount(of path: [Int], in nodes: [SwiftUIPreviewNode]) -> Int {
+        guard let first = path.first else { return nodes.count }
+        guard nodes.indices.contains(first) else { return 0 }
+        if path.count == 1 { return nodes[first].children.count }
+        return childCount(of: Array(path.dropFirst()), in: nodes[first].children)
+    }
+
+    private static func append(
+        _ node: SwiftUIPreviewNode,
+        at path: [Int],
+        into nodes: inout [SwiftUIPreviewNode]
+    ) {
+        guard let first = path.first else {
+            nodes.append(node)
+            return
+        }
+        guard nodes.indices.contains(first) else { return }
+        if path.count == 1 {
+            nodes[first].children.append(node)
+        } else {
+            append(node, at: Array(path.dropFirst()), into: &nodes[first].children)
+        }
     }
 
     private static func matchingBrace(in source: String, openingAt opening: String.Index) -> String.Index? {
