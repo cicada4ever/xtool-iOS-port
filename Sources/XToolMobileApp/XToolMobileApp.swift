@@ -968,6 +968,11 @@ extension IPABuilderView {
            line.hasPrefix("Linking ") ||
            line == "Packaging unsigned IPA" {
             buildPhase = line
+            MobileBackgroundExecution.shared.updateProgress(
+                completed: completedSteps,
+                total: max(totalSteps, 1),
+                subtitle: line
+            )
         }
 
         if line.hasPrefix("Build progress:"), let value = line.split(separator: " ").last {
