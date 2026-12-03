@@ -203,6 +203,7 @@ private enum MobileBackgroundExecutionError: Error {
     case continuedTaskUnavailable
 }
 
+@MainActor
 final class MobileApplicationDelegate: NSObject, UIApplicationDelegate {
     func application(
         _ application: UIApplication,
