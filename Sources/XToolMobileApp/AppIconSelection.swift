@@ -19,7 +19,7 @@ enum AppIconSelection {
         IconSpecification(filename: "XToolCustomIcon1024.png", pixels: 1024),
     ]
 
-    static func prepare(data: Data, in directory: URL) throws -> (preview: UIImage, assets: MobileAppIconAssets) {
+    static func prepare(data: Data, in directory: URL, prefix: String = \"\") throws -> (preview: UIImage, assets: MobileAppIconAssets) {
         guard data.count <= 25 * 1024 * 1024 else {
             throw AppIconSelectionError.imageTooLarge
         }
@@ -44,26 +44,27 @@ enum AppIconSelection {
             throw AppIconSelectionError.renderingFailed
         }
 
-        let result = try writeAssets(normalized: normalized, normalizedData: normalizedData, in: directory)
+        let result = try writeAssets(normalized: normalized, normalizedData: normalizedData, in: directory, prefix: prefix)
         return (normalized, result)
     }
 
 
-    static func restore(from directory: URL) -> (preview: UIImage, assets: MobileAppIconAssets)? {
+    static func restore(from directory: URL, prefix: String = \"\") -> (preview: UIImage, assets: MobileAppIconAssets)? {
         let sourceURL = directory.appendingPathComponent("Source.png")
         guard let preview = UIImage(contentsOfFile: sourceURL.path),
               specifications.allSatisfy({
-                  FileManager.default.fileExists(atPath: directory.appendingPathComponent($0.filename).path)
+                  FileManager.default.fileExists(atPath: directory.appendingPathComponent(prefixed($0.filename, prefix: prefix)).path)
               }) else {
             return nil
         }
-        return (preview, makeAssets(in: directory))
+        return (preview, makeAssets(in: directory, prefix: prefix))
     }
 
     private static func writeAssets(
         normalized: UIImage,
         normalizedData: Data,
-        in directory: URL
+        in directory: URL,
+        prefix: String
     ) throws -> MobileAppIconAssets {
         let fileManager = FileManager.default
         let parent = directory.deletingLastPathComponent()
@@ -87,7 +88,7 @@ enum AppIconSelection {
                 throw AppIconSelectionError.renderingFailed
             }
             try data.write(
-                to: staging.appendingPathComponent(specification.filename),
+                to: staging.appendingPathComponent(prefixed(specification.filename, prefix: prefix)),
                 options: .atomic
             )
         }
@@ -113,20 +114,22 @@ enum AppIconSelection {
             throw error
         }
 
-        return makeAssets(in: directory)
+        return makeAssets(in: directory, prefix: prefix)
     }
 
-    private static func makeAssets(in directory: URL) -> MobileAppIconAssets {
-        let files = specifications.map { specification in
+    private static func makeAssets(in directory: URL, prefix: String) -> MobileAppIconAssets {
+        let filenames = specifications.map { prefixed($0.filename, prefix: prefix) }
+        let files = filenames.map { filename in
             MobileIPAFile(
-                sourceURL: directory.appendingPathComponent(specification.filename),
-                relativePath: specification.filename
+                sourceURL: directory.appendingPathComponent(filename),
+                relativePath: filename
             )
         }
-        return MobileAppIconAssets(
-            files: files,
-            iconFileNames: specifications.map(\.filename)
-        )
+        return MobileAppIconAssets(files: files, iconFileNames: filenames)
+    }
+
+    private static func prefixed(_ filename: String, prefix: String) -> String {
+        prefix.isEmpty ? filename : prefix + filename
     }
 
     private static func renderSquare(_ image: UIImage, pixels: Int) -> UIImage {
