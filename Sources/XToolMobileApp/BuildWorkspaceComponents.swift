@@ -31,7 +31,7 @@ struct BuildLogSection: View {
                     let last = min(lines.count, 450) - 1
                     if last >= 0 { proxy.scrollTo(last, anchor: .bottom) }
                 }
-                .onChange(of: lines.count) { _ in
+                .onChange(of: lines.last) { _ in
                     let last = min(lines.count, 450) - 1
                     if last >= 0 {
                         withAnimation(.easeOut(duration: 0.12)) {
