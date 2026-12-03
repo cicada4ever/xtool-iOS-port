@@ -33,9 +33,10 @@ enum SwiftUISourcePreview {
             throw MobileProjectBuildError.invalid("The project source folder could not be scanned.")
         }
 
-        let viewPattern = #"(?m)^[ 	]*(?:public[ 	]+|private[ 	]+|final[ 	]+)*(?:struct|class)[ 	]+([A-Za-z_][A-Za-z0-9_]*)[ 	]*:[^{\n]*\bView\b"#
-        let bodyPattern = #"\bvar[ \t]+body[ \t]*:[ \t]*some[ \t]+View[ \t]*\{"#
+        let viewPattern = #"(?m)^[ \\t]*(?:public[ \\t]+|private[ \\t]+|final[ \\t]+)*(?:struct|class)[ \\t]+([A-Za-z_][A-Za-z0-9_]*)[ \\t]*:[^{\\n]*\\bView\\b"#
+        let bodyPattern = #"\\bvar[ \\t]+body[ \\t]*:[ \\t]*some[ \\t]+View[ \\t]*\\{"#
         let expression = try NSRegularExpression(pattern: viewPattern)
+        let bodyExpression = try NSRegularExpression(pattern: bodyPattern)
         var screens: [SwiftUIPreviewScreen] = []
 
         for case let file as URL in enumerator {
@@ -55,16 +56,17 @@ enum SwiftUISourcePreview {
                 continue
             }
 
-            let range = NSRange(source.startIndex..., in: source)
-            for match in expression.matches(in: source, range: range) {
+            let sourceRange = NSRange(source.startIndex..., in: source)
+            for match in expression.matches(in: source, range: sourceRange) {
                 guard match.numberOfRanges > 1,
                       let nameRange = Range(match.range(at: 1), in: source),
-                      let declarationRange = Range(match.range, in: source),
-                      let bodyMatch = try? NSRegularExpression(pattern: bodyPattern)
-                        .firstMatch(
-                            in: source,
-                            range: NSRange(location: declarationRange.upperBound.utf16Offset(in: source), length: source.utf16.count - declarationRange.upperBound.utf16Offset(in: source)
-                        ),
+                      let declarationRange = Range(match.range, in: source) else {
+                    continue
+                }
+
+                let offset = declarationRange.upperBound.utf16Offset(in: source)
+                let searchRange = NSRange(location: offset, length: source.utf16.count - offset)
+                guard let bodyMatch = bodyExpression.firstMatch(in: source, range: searchRange),
                       let bodyRange = Range(bodyMatch.range, in: source) else {
                     continue
                 }
