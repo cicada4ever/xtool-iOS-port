@@ -1,4 +1,5 @@
 import Foundation
+import XToolMobileCore
 
 enum SavedProjectSource: String, Codable, Sendable {
     case github
