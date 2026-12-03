@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import UIKit
+import XToolMobileCore
 
 struct SwiftUIPreviewScreen: Identifiable, Hashable {
     let id: String
