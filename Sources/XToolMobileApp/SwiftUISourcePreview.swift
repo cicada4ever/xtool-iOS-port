@@ -543,10 +543,10 @@ private struct StaticSwiftUIView: View {
                 children(node)
                 Divider()
                 HStack {
-                    ForEach(Array(node.children.enumerated()), id: \.offset) { index, child in
+                    ForEach(Array(node.children.enumerated()), id: \.offset) { row in
                         VStack(spacing: 3) {
                             Image(systemName: "circle")
-                            Text(child.title.isEmpty ? "Tab \(index + 1)" : child.title)
+                            Text(row.element.title.isEmpty ? "Tab \(row.offset + 1)" : row.element.title)
                                 .font(.caption2)
                         }
                         .frame(maxWidth: .infinity)
