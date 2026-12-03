@@ -15,14 +15,44 @@ public struct MobileIPAFile: Sendable {
     }
 }
 
-/// Pre-rendered PNG images and their bundle filenames for a selected iOS app icon.
+/// Pre-rendered PNGs for the primary icon and optional alternate appearance icons.
 public struct MobileAppIconAssets: Sendable {
     public let files: [MobileIPAFile]
     public let iconFileNames: [String]
+    public let darkFiles: [MobileIPAFile]
+    public let darkIconFileNames: [String]
+    public let tintedFiles: [MobileIPAFile]
+    public let tintedIconFileNames: [String]
 
-    public init(files: [MobileIPAFile], iconFileNames: [String]) {
+    public init(
+        files: [MobileIPAFile],
+        iconFileNames: [String],
+        darkFiles: [MobileIPAFile] = [],
+        darkIconFileNames: [String] = [],
+        tintedFiles: [MobileIPAFile] = [],
+        tintedIconFileNames: [String] = []
+    ) {
         self.files = files
         self.iconFileNames = iconFileNames
+        self.darkFiles = darkFiles
+        self.darkIconFileNames = darkIconFileNames
+        self.tintedFiles = tintedFiles
+        self.tintedIconFileNames = tintedIconFileNames
+    }
+
+    public init(
+        primary: MobileAppIconAssets,
+        dark: MobileAppIconAssets?,
+        tinted: MobileAppIconAssets?
+    ) {
+        self.init(
+            files: primary.files,
+            iconFileNames: primary.iconFileNames,
+            darkFiles: dark?.files ?? [],
+            darkIconFileNames: dark?.iconFileNames ?? [],
+            tintedFiles: tinted?.files ?? [],
+            tintedIconFileNames: tinted?.iconFileNames ?? []
+        )
     }
 }
 
