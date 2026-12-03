@@ -61,11 +61,6 @@ private struct IPABuilderView: View {
     @State private var versionMajor = 1
     @State private var versionMinor = 0
     @State private var versionPatch = 0
-    @State private var showingVersionPicker = false
-    @State private var draftVersionMajor = 0
-    @State private var draftVersionMinor = 0
-    @State private var draftVersionPatch = 0
-
     @StateObject private var githubClient = IDEGitHubClient()
 
     private var selectedProjectRecord: SavedMobileProject? {
@@ -219,9 +214,6 @@ private struct IPABuilderView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingVersionPicker) {
-            versionPickerSheet
-        }
         .sheet(isPresented: $showingPreviousBuild) {
             NavigationStack {
                 Group {
@@ -371,7 +363,7 @@ private struct IPABuilderView: View {
                         projectBuildProgress?.cancel()
                         appendLog("Cancellation requested. Waiting for the current native compiler step to finish.")
                     },
-                    onBuild: buildProjectIPA
+                    onBuild: { Task { await buildProjectIPA() } }
                 )
             }
         }
@@ -464,43 +456,25 @@ private struct IPABuilderView: View {
     }
 
     private var appDetailsSection: some View {
-        Section("Application Details") {
-            HStack(spacing: 12) {
-                Text("Name")
-                    .foregroundStyle(.primary)
-                Spacer(minLength: 8)
-                TextField("Application name", text: $appName)
-                    .textInputAutocapitalization(.words)
-                    .autocorrectionDisabled()
-                    .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: 190)
-                    .disabled(isBuildingProject)
-            }
-
-            Button(action: beginVersionSelection) {
-                HStack {
-                    Text("Version")
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    Text(formattedAppVersion)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(isBuildingProject)
-            .accessibilityHint("Choose the major, minor, and patch version numbers.")
-        }
+        AppDetailsSection(
+            appName: $appName,
+            versionMajor: $versionMajor,
+            versionMinor: $versionMinor,
+            versionPatch: $versionPatch,
+            isDisabled: isBuildingProject
+        )
     }
 
     private var appIconSection: some View {
         AppIconSectionView(
             appIconAssets: $appIconAssets,
-            isBuildingProject: isBuildingProject
+            darkAppIconAssets: $darkAppIconAssets,
+            tintedAppIconAssets: $tintedAppIconAssets,
+            isBuildingProject: isBuildingProject,
+            projectContainer: selectedProjectRecord?.containerURL,
+            onPrimaryIconChanged: { updateProjectIcon($0, slot: .primary) },
+            onDarkIconChanged: { updateProjectIcon($0, slot: .dark) },
+            onTintedIconChanged: { updateProjectIcon($0, slot: .tinted) }
         )
     }
 
@@ -523,67 +497,6 @@ private struct IPABuilderView: View {
                 .buttonStyle(.borderedProminent)
             }
         }
-    }
-
-    private var formattedAppVersion: String {
-        "V\(versionMajor).\(versionMinor).\(versionPatch)"
-    }
-
-    private func beginVersionSelection() {
-        draftVersionMajor = versionMajor
-        draftVersionMinor = versionMinor
-        draftVersionPatch = versionPatch
-        showingVersionPicker = true
-    }
-
-    private var versionPickerSheet: some View {
-        NavigationStack {
-            HStack(spacing: 0) {
-                versionWheel("Major", selection: $draftVersionMajor)
-                versionWheel("Minor", selection: $draftVersionMinor)
-                versionWheel("Patch", selection: $draftVersionPatch)
-            }
-            .padding(.horizontal, 6)
-            .navigationTitle("Version")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        showingVersionPicker = false
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        versionMajor = draftVersionMajor
-                        versionMinor = draftVersionMinor
-                        versionPatch = draftVersionPatch
-                        showingVersionPicker = false
-                    } label: {
-                        Image(systemName: "checkmark")
-                    }
-                    .accessibilityLabel("Confirm version")
-                }
-            }
-        }
-        .presentationDetents([.height(340)])
-    }
-
-    private func versionWheel(_ title: String, selection: Binding<Int>) -> some View {
-        VStack(spacing: 0) {
-            Text(title.uppercased())
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
-            Picker(title, selection: selection) {
-                ForEach(0...100, id: \.self) { value in
-                    Text("\(value)").tag(value)
-                }
-            }
-            .labelsHidden()
-            .pickerStyle(.wheel)
-            .frame(maxWidth: .infinity)
-            .clipped()
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private func loadProjects() {
@@ -673,6 +586,18 @@ private struct IPABuilderView: View {
         versionMinor = 0
         versionPatch = 0
         latestIPA = nil
+        appIconAssets = AppIconSelection.restore(
+            from: MobileProjectLibraryStore.iconDirectory(for: record, slot: .primary),
+            prefix: MobileProjectIconSlot.primary.prefix
+        )?.assets
+        darkAppIconAssets = AppIconSelection.restore(
+            from: MobileProjectLibraryStore.iconDirectory(for: record, slot: .dark),
+            prefix: MobileProjectIconSlot.dark.prefix
+        )?.assets
+        tintedAppIconAssets = AppIconSelection.restore(
+            from: MobileProjectLibraryStore.iconDirectory(for: record, slot: .tinted),
+            prefix: MobileProjectIconSlot.tinted.prefix
+        )?.assets
         logLines = ["Opened project: \\(record.name)"]
         manifestSetupReason = ""
         selectedTab = .appearance
@@ -685,22 +610,22 @@ private struct IPABuilderView: View {
             appendLog("Could not update project usage: \\(error.localizedDescription)")
         }
 
-        if let iconPath = record.primaryIconPath,
-           let data = try? Data(contentsOf: URL(fileURLWithPath: iconPath)) {
-            let assetsDirectory = record.containerURL
-                .appendingPathComponent("Project Assets", isDirectory: true)
-                .appendingPathComponent("Primary", isDirectory: true)
-            if let prepared = try? AppIconSelection.prepare(data: data, in: assetsDirectory) {
-                appIconAssets = prepared.assets
-            }
-        }
-
         if hasBuildManifest {
             appendLog("XTool project configuration found.")
         } else {
             prepareProjectManifest(in: record.sourceRoot)
         }
         recoverPreviousBuildLog()
+    }
+
+    private func updateProjectIcon(_ path: String?, slot: MobileProjectIconSlot) {
+        guard var record = selectedProjectRecord else { return }
+        MobileProjectLibraryStore.setIconPath(path, slot: slot, on: &record)
+        do {
+            try MobileProjectLibraryStore.update(record, in: &savedProjects)
+        } catch {
+            appendLog("Could not save the project icon: \\(error.localizedDescription)")
+        }
     }
 
     private func deleteProject(_ record: SavedMobileProject) {
@@ -764,98 +689,118 @@ private struct IPABuilderView: View {
         manifestSetupRoute = ManifestSetupRoute(root: root)
     }
 
-    private func buildProjectIPA() {
+    private func buildProjectIPA() async {
         guard !isBuildingProject else { return }
-        guard let project = selectedProject else {
-            appendLog("Choose and import a project before building.")
+        guard let record = selectedProjectRecord,
+              let project = selectedProject else {
+            appendLog("Open a project from your project library before building.")
             return
         }
         guard hasBuildManifest else {
-            appendLog("Build stopped: this project needs xtool-mobile.json. Prepare the project on a compatible build host first.")
-            isLogExpanded = true
+            appendLog("Build stopped: this project needs xtool-mobile.json.")
+            manifestSetupReason = "XTool is preparing the project configuration. Review it if automatic detection needs input."
             return
         }
         guard let toolchain else {
-            appendLog("Build stopped: the bundled iOS SDK/runtime is not ready. \(runtimeStatus)")
-            isLogExpanded = true
+            appendLog("Build stopped: the bundled iOS SDK/runtime is not ready. \\(runtimeStatus)")
             return
         }
         guard let engine = compilerEngine else {
-            appendLog("Build stopped: the compiler engine is unavailable. \(compilerEngineStatus)")
-            isLogExpanded = true
+            appendLog("Build stopped: the compiler engine is unavailable. \\(compilerEngineStatus)")
             return
         }
         guard engine.supportsClangFrontend, engine.supportsMachOLLD else {
             appendLog("Build stopped: the bundled compiler is missing its Clang frontend or Mach-O linker.")
-            isLogExpanded = true
             return
         }
 
+        isBuildingProject = true
+        defer {
+            isBuildingProject = false
+            projectBuildProgress = nil
+        }
+
         do {
+            // A saved GitHub project is synchronized into its own source folder
+            // before every build. Local edits are checked by the sync baseline;
+            // conflicting changes abort rather than being silently overwritten.
+            if record.source == .github,
+               let repository = record.repository,
+               !repository.isEmpty {
+                appendLog("Checking GitHub for updates before building…")
+                try await githubClient.synchronize(
+                    repository: repository,
+                    branch: record.branch ?? "main",
+                    root: project.root
+                )
+                appendLog("GitHub source is up to date.")
+            }
+
             _ = try MobileAppManifest.load(from: project.root)
             let selectedAppName = appName.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !selectedAppName.isEmpty else {
-                appendLog("Enter an app name before building.")
-                return
-            }
-            let selectedAppVersion = "\(versionMajor).\(versionMinor).\(versionPatch)"
-            let documents = try FileManager.default.url(
-                for: .documentDirectory,
-                in: .userDomainMask,
-                appropriateFor: nil,
-                create: true
-            )
-            let output = documents.appendingPathComponent("Builds", isDirectory: true)
+                .isEmpty ? record.name : appName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let selectedAppVersion = "\\(versionMajor).\\(versionMinor).\\(versionPatch)"
+            var updatedRecord = record
+            updatedRecord.name = selectedAppName
+            try MobileProjectLibraryStore.update(updatedRecord, in: &savedProjects)
+
+            let output = record.buildsURL
             try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+            let buildFolderName = "Build #\\(MobileProjectLibraryStore.nextBuildNumber(for: record))"
+            let selectedAppIcon: MobileAppIconAssets?
+            if appIconAssets != nil || darkAppIconAssets != nil || tintedAppIconAssets != nil {
+                selectedAppIcon = MobileAppIconAssets(
+                    primary: appIconAssets,
+                    dark: darkAppIconAssets,
+                    tinted: tintedAppIconAssets
+                )
+            } else {
+                selectedAppIcon = nil
+            }
+
             let progress = MobileBuildProgress()
-            let selectedAppIcon = appIconAssets
             projectBuildProgress = progress
             latestIPA = nil
             buildPhase = "Preparing build"
             completedSteps = 0
             totalSteps = 1
-            isBuildingProject = true
-            appendLog("Building \(project.name)…")
+            appendLog("Building \\(selectedAppName) as \\(buildFolderName)…")
 
-            Task {
-                let worker = Task.detached(priority: .userInitiated) {
-                    defer { progress.finish() }
-                    return try MobileProjectBuilder.build(
-                        project: project,
-                        toolchain: toolchain,
-                        engine: engine,
-                        outputDirectory: output,
-                        log: { progress.append($0) },
-                        isCancelled: { progress.isCancelled },
-                        appIcon: selectedAppIcon,
-                        appName: selectedAppName,
-                        appVersion: selectedAppVersion
-                    )
-                }
-
-                while !progress.isFinished {
-                    for line in progress.drain() { appendLog(line) }
-                    try? await Task.sleep(nanoseconds: 200_000_000)
-                }
-                for line in progress.drain() { appendLog(line) }
-
-                do {
-                    let result = try await worker.value
-                    latestIPA = result.ipaURL
-                    appendLog("IPA ready to export: \(result.ipaURL.lastPathComponent)")
-                } catch is CancellationError {
-                    appendLog("Build cancelled.")
-                } catch {
-                    appendLog("Build failed: \(error)")
-                }
-
-                isBuildingProject = false
-                projectBuildProgress = nil
-                recoverPreviousBuildLog()
+            let worker = Task.detached(priority: .userInitiated) {
+                defer { progress.finish() }
+                return try MobileProjectBuilder.build(
+                    project: project,
+                    toolchain: toolchain,
+                    engine: engine,
+                    outputDirectory: output,
+                    log: { progress.append($0) },
+                    isCancelled: { progress.isCancelled },
+                    appIcon: selectedAppIcon,
+                    appName: selectedAppName,
+                    appVersion: selectedAppVersion,
+                    buildDirectoryName: buildFolderName
+                )
             }
+
+            while !progress.isFinished {
+                for line in progress.drain() { appendLog(line) }
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+            for line in progress.drain() { appendLog(line) }
+
+            do {
+                let result = try await worker.value
+                latestIPA = result.ipaURL
+                appendLog("IPA ready to export: \\(result.ipaURL.lastPathComponent)")
+                appendLog("Saved build folder: \\(buildFolderName)")
+            } catch is CancellationError {
+                appendLog("Build cancelled.")
+            } catch {
+                appendLog("Build failed: \\(error)")
+            }
+            recoverPreviousBuildLog()
         } catch {
-            appendLog("Cannot start build: \(error)")
-            isLogExpanded = true
+            appendLog("Build failed before compilation: \\(error.localizedDescription)")
         }
     }
 
@@ -943,12 +888,11 @@ private struct IPABuilderView: View {
     }
 
     private func recoverPreviousBuildLog() {
-        guard let documents = FileManager.default.urls(
-            for: .documentDirectory,
-            in: .userDomainMask
-        ).first else { return }
-
-        let builds = documents.appendingPathComponent("Builds")
+        guard let record = selectedProjectRecord else {
+            previousBuildLog = nil
+            return
+        }
+        let builds = record.buildsURL
         Task {
             do {
                 let recovered = try await Task.detached(priority: .utility) {
@@ -956,7 +900,7 @@ private struct IPABuilderView: View {
                 }.value
                 previousBuildLog = recovered
             } catch {
-                appendLog("Could not recover the previous build log: \(error)")
+                appendLog("Could not recover the previous build log: \\(error.localizedDescription)")
             }
         }
     }
