@@ -52,7 +52,11 @@ struct WorkspaceSettingsView: View {
                 } label: {
                     Label("Delete all saved builds", systemImage: "trash.slash")
                 }
-                Text("Compiler cache cleanup keeps your source and build history. Deleting saved builds removes build folders, logs, notes and exported IPA files; project source is retained.")
+                Text(
+                    "Compiler cache cleanup keeps your source and build history. " +
+                    "Deleting saved builds removes build folders, logs, notes and exported IPA files; " +
+                    "project source is retained."
+                )
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if showingCacheCleared {
@@ -122,7 +126,10 @@ struct WorkspaceSettingsView: View {
             }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("This removes every build log, build note and exported artifact from all saved projects. Project source folders and settings are kept.")
+            Text(
+                "This removes every build log, build note and exported artifact from all saved projects. " +
+                "Project source folders and settings are kept."
+            )
         }
         .task {
             storageBytes = await Task.detached(priority: .utility) {
@@ -253,7 +260,10 @@ struct BuildRunDetailView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(logText.split(separator: "\n", omittingEmptySubsequences: false).enumerated()), id: \.offset) { row in
+                        let logRows = Array(
+                            logText.split(separator: "\n", omittingEmptySubsequences: false).enumerated()
+                        )
+                        ForEach(logRows, id: \.offset) { row in
                             Text(String(row.element).isEmpty ? " " : String(row.element))
                                 .font(.system(size: 11, weight: .regular, design: .monospaced))
                                 .foregroundStyle(logColor(String(row.element)))
@@ -329,7 +339,12 @@ struct BuildRunDetailView: View {
         await MainActor.run {
             logText = (try? String(contentsOf: logURL, encoding: .utf8)) ?? "No build log was saved."
             note = (try? String(contentsOf: noteURL, encoding: .utf8)) ?? ""
-            artifacts = files.filter { ["ipa", "zip", "png", "txt"].contains($0.pathExtension.lowercased()) && $0.lastPathComponent != "build.log" && $0.lastPathComponent != "build-notes.txt" }
+            artifacts = files.filter { file in
+                let extensionName = file.pathExtension.lowercased()
+                let isBuildArtifact = ["ipa", "zip", "png", "txt"].contains(extensionName)
+                let isLogOrNote = ["build.log", "build-notes.txt"].contains(file.lastPathComponent)
+                return isBuildArtifact && !isLogOrNote
+            }
         }
     }
 
