@@ -108,7 +108,7 @@ public enum MobileAppManifestGenerator {
             throw GenerationError.noSwiftSources
         }
         guard discovery.entryPoints.count <= 1 else {
-            throw GenerationError.entryPointSelectionRequired(discovery.entryPoints.map(\\.path))
+            throw GenerationError.entryPointSelectionRequired(discovery.entryPoints.map(\.path))
         }
 
         let entryPoint: EntryPoint
@@ -432,11 +432,11 @@ public enum MobileAppManifestGenerator {
             .trimmingCharacters(in: CharacterSet(charactersIn: "-."))
 
         let safe = component.isEmpty ? "myapp" : component
-        return "com.example.\\(safe)"
+        return "com.example.\(safe)"
     }
 
     private static func rootViewName(in source: String) -> String? {
-        let pattern = #"(?:struct|class)[ \\t]+([A-Za-z_][A-Za-z0-9_]*)[ \\t]*:[^\\n{]*\\bView\\b"#
+        let pattern = #"(?:struct|class)[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*:[^\n{]*\bView\b"#
         return firstCapture(pattern, in: source)
     }
 
