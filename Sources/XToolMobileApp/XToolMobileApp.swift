@@ -18,17 +18,6 @@ private struct XToolRootView: View {
     }
 }
 
-private struct ProminentGlassButtonModifier: ViewModifier {
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.buttonStyle(.glassProminent)
-        } else {
-            content.buttonStyle(.borderedProminent)
-        }
-    }
-}
-
 private struct IPABuilderView: View {
     @State private var selectedTab: WorkspaceTab = .project
     @State private var savedProjects: [SavedMobileProject] = []
@@ -350,7 +339,11 @@ private struct IPABuilderView: View {
                 }
             }
 
-            buildLogSection
+            BuildLogSection(
+                lines: $logLines,
+                hasPreviousReport: previousBuildLog != nil,
+                onPreviousReport: { showingPreviousBuild = true }
+            )
 
             if latestIPA != nil {
                 outputSection
@@ -367,7 +360,19 @@ private struct IPABuilderView: View {
             }
 
             Section {
-                buildActionBar
+                BuildActionSection(
+                    isBuilding: isBuildingProject,
+                    progress: progressValue,
+                    phase: buildPhase,
+                    completedSteps: completedSteps,
+                    totalSteps: totalSteps,
+                    isDisabled: isBuildingProject || isPreparingManifest || !hasBuildManifest,
+                    onCancel: {
+                        projectBuildProgress?.cancel()
+                        appendLog("Cancellation requested. Waiting for the current native compiler step to finish.")
+                    },
+                    onBuild: buildProjectIPA
+                )
             }
         }
         .scrollDismissesKeyboard(.interactively)
@@ -518,109 +523,6 @@ private struct IPABuilderView: View {
                 .buttonStyle(.borderedProminent)
             }
         }
-    }
-
-    private var buildLogSection: some View {
-        Section("Build Log") {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 5) {
-                        ForEach(Array(logLines.suffix(450).enumerated()), id: \\.offset) { index, line in
-                            Text(line.isEmpty ? " " : line)
-                                .font(.system(size: 11, weight: .regular, design: .monospaced))
-                                .foregroundStyle(buildLogColor(for: line))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .textSelection(.enabled)
-                                .id(index)
-                        }
-                    }
-                    .padding(12)
-                }
-                .frame(height: 330)
-                .background(Color.black, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .stroke(Color.white.opacity(0.10), lineWidth: 0.7)
-                }
-                .onAppear {
-                    let last = min(logLines.count, 450) - 1
-                    if last >= 0 { proxy.scrollTo(last, anchor: .bottom) }
-                }
-                .onChange(of: logLines.count) { _ in
-                    let last = min(logLines.count, 450) - 1
-                    if last >= 0 {
-                        withAnimation(.easeOut(duration: 0.12)) {
-                            proxy.scrollTo(last, anchor: .bottom)
-                        }
-                    }
-                }
-            }
-
-            HStack {
-                Button("Clear visible log") {
-                    logLines.removeAll()
-                }
-                .font(.footnote)
-                Spacer()
-                if previousBuildLog != nil {
-                    Button("Previous report") {
-                        showingPreviousBuild = true
-                    }
-                    .font(.footnote)
-                }
-            }
-        }
-    }
-
-    private func buildLogColor(for line: String) -> Color {
-        let value = line.lowercased()
-        if value.contains("error") || value.contains("failed") || value.contains("fatal") {
-            return Color(red: 1, green: 0.34, blue: 0.36)
-        }
-        if value.contains("warning") {
-            return Color(red: 1, green: 0.74, blue: 0.32)
-        }
-        if value.contains("success") || value.contains("ready") || value.contains("completed") {
-            return Color(red: 0.30, green: 0.92, blue: 0.60)
-        }
-        if value.contains("compiling") || value.contains("linking") || value.contains("packaging") {
-            return Color(red: 0.37, green: 0.73, blue: 1)
-        }
-        return Color(red: 0.84, green: 0.87, blue: 0.91)
-    }
-
-    private var buildActionBar: some View {
-        VStack(spacing: 10) {
-            if isBuildingProject {
-                VStack(spacing: 8) {
-                    ProgressView(value: progressValue)
-                    HStack {
-                        Text(buildPhase.isEmpty ? "Starting build…" : buildPhase)
-                            .lineLimit(2)
-                        Spacer()
-                        Text("\\(completedSteps)/\\(max(totalSteps, 1))")
-                            .monospacedDigit()
-                    }
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-
-                    Button("Cancel build", role: .destructive) {
-                        projectBuildProgress?.cancel()
-                        appendLog("Cancellation requested. Waiting for the current native compiler step to finish.")
-                    }
-                    .font(.footnote)
-                }
-            }
-
-            Button(action: buildProjectIPA) {
-                Label(isBuildingProject ? "Building IPA…" : "Build IPA", systemImage: "hammer.fill")
-                    .frame(maxWidth: .infinity)
-            }
-            .modifier(ProminentGlassButtonModifier())
-            .controlSize(.large)
-            .disabled(isBuildingProject || isPreparingManifest || !hasBuildManifest)
-        }
-        .padding(.vertical, 8)
     }
 
     private var formattedAppVersion: String {
