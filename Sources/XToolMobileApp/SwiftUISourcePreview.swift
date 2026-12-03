@@ -112,15 +112,32 @@ enum SwiftUISourcePreview {
         ]
 
         var roots: [SwiftUIPreviewNode] = []
-        var stack: [(indent: Int, node: SwiftUIPreviewNode)] = []
+        var stack: [(indent: Int, path: [Int])] = []
         var serial = 0
 
-        func append(_ node: SwiftUIPreviewNode) {
-            if stack.isEmpty {
-                roots.append(node)
+        func childCount(of path: [Int], in nodes: [SwiftUIPreviewNode]) -> Int {
+            guard let first = path.first else { return nodes.count }
+            guard nodes.indices.contains(first) else { return 0 }
+            if path.count == 1 {
+                return nodes[first].children.count
+            }
+            return childCount(of: Array(path.dropFirst()), in: nodes[first].children)
+        }
+
+        func append(
+            _ node: SwiftUIPreviewNode,
+            at path: [Int],
+            into nodes: inout [SwiftUIPreviewNode]
+        ) {
+            guard let first = path.first else {
+                nodes.append(node)
+                return
+            }
+            guard nodes.indices.contains(first) else { return }
+            if path.count == 1 {
+                nodes[first].children.append(node)
             } else {
-                let index = stack.count - 1
-                stack[index].node.children.append(node)
+                append(node, at: Array(path.dropFirst()), into: &nodes[first].children)
             }
         }
 
@@ -131,7 +148,7 @@ enum SwiftUISourcePreview {
                 line.hasPrefix("if ") || line.hasPrefix("switch ") || line.hasPrefix("case ") {
                 continue
             }
-            let indent = rawLine.prefix(while: { $0 == " " || $0 == "\t" }).count
+            let indent = rawLine.prefix(while: { $0 == " " || $0 == "\\t" }).count
             while let last = stack.last, indent <= last.indent {
                 stack.removeLast()
             }
@@ -144,23 +161,25 @@ enum SwiftUISourcePreview {
             let spacing = number(after: "spacing:", in: line) ?? 12
             serial += 1
             let node = SwiftUIPreviewNode(
-                id: "preview-node-\(serial)",
+                id: "preview-node-\\(serial)",
                 kind: kind,
                 title: title,
                 symbol: symbol,
                 spacing: spacing,
                 children: []
             )
-            append(node)
 
-            let opensClosure = line.contains("{")
-            let isContainer = containerKinds.contains(kind)
-            if opensClosure && isContainer {
-                stack.append((indent, node))
+            let parentPath = stack.last?.path ?? []
+            let childIndex = childCount(of: parentPath, in: roots)
+            append(node, at: parentPath, into: &roots)
+            let nodePath = parentPath + [childIndex]
+
+            if line.contains("{") && containerKinds.contains(kind) {
+                stack.append((indent, nodePath))
             }
         }
 
-        if roots.isEmpty {
+        guard !roots.isEmpty else {
             return SwiftUIPreviewNode(
                 id: "preview-empty",
                 kind: "Empty",
