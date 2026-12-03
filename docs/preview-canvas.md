@@ -1,73 +1,57 @@
-# Preview Canvas
+# SwiftUI Source Preview
 
-The Preview tab is a separate workspace from the IPA Builder. It must never invoke
-MobileProjectBuilder.build, link an application, or package an IPA.
+The Appearance tab includes a lightweight source-level SwiftUI visualizer.
+It is deliberately separate from the IPA build pipeline.
 
-## First integration
+## Built-in source renderer
 
-The initial canvas integration provides:
+The renderer scans project Swift files and discovers types declared as
+View with a body: some View. It parses a limited subset of common SwiftUI
+containers and controls into a display tree, then renders them inside a device
+frame.
 
-- A compact toolbar with an appearance button that cycles through System, Light,
-  and Dark.
-- Separate portrait and landscape viewport controls.
-- A full-screen canvas presentation with the same appearance and orientation state.
-- An explicit empty state while no SwiftUI rendering runtime is connected.
+It supports a device menu for iPhone portrait, iPhone landscape, and iPad, plus
+System/Light/Dark appearance. The screen picker lets users inspect multiple
+discovered view declarations in one project.
 
-The orientation controls change the preview viewport's aspect ratio. They do not
-force the physical device's orientation. The appearance override is scoped to the
-canvas and does not change XTool's own interface appearance.
+This is a visual approximation, not execution. It does not compile Swift code,
+run app state, activate button actions, execute navigation destinations, load
+the app's real assets/data, or reproduce custom modifiers and custom view
+implementations. Unknown view types are shown as simplified placeholders.
+The UI must describe this as a source preview, not as a live running app.
 
-## Rendering boundary
+## Genuine native preview research
 
-The current on-device compiler engine exposes Swift and Clang frontend calls and
-Mach-O linking. It does not provide SourceKit, a REPL, or a JIT-based SwiftUI
-preview runtime. The existing mobile build graph is designed to produce a complete
-application and is intentionally not reused as a preview shortcut.
+The compiler bundled in XTool Mobile is an ahead-of-time (AOT) compiler and
+Mach-O linker. SourceKit, the Swift REPL, and JIT components are not included
+in that engine. It cannot execute a SwiftUI view directly from source in-process.
 
-The canvas UI is therefore not presented as a live renderer. Rendering actual
-application code requires a separate preview backend. The preferred next
-investigation is a host-assisted renderer that can:
+Peek (https://github.com/kimikr/peek) demonstrates a more complete architecture
+for native SwiftUI previews on an iPhone:
 
-1. Receive a selected project and preview configuration without invoking IPA
-   packaging or signing.
-2. Incrementally compile the selected preview target on a compatible macOS host.
-3. Render the SwiftUI view under the requested appearance and orientation.
-4. Stream rendered frames and diagnostics back to XTool.
-5. Refresh when the selected source changes, preserving preview state where possible.
+1. A paired Linux host uses the Swift compiler and Darwin SDK to compile the
+   changed app sources into a preview dynamic library.
+2. The host signs that library with the certificate used to sign the preview
+   host app and sends it over an authenticated connection.
+3. The iPhone host loads the signed library with dlopen() and hosts the
+   returned SwiftUI view controller.
+4. Later source changes can be rebuilt and reloaded without packaging a new IPA.
 
-The host protocol, authentication, transport, and rendering process are not part
-of this first UI integration. They must be specified and implemented before the
-canvas can execute arbitrary project SwiftUI code.
+This still compiles code, but avoids building, packaging, signing, and installing
+a complete IPA after every preview edit. Peek requires iOS 17+, a paired Linux
+host with the Darwin Swift SDK, a matching certificate, and a dedicated host app.
+Its source is MIT licensed. XTool has not integrated Peek's host, server, or
+protocol in this change.
 
-## LiveContainer investigation
+LiveContainer was also inspected. It can host already-compiled iOS applications
+and compiled payloads, but is not a Swift source interpreter and does not remove
+the need to compile. Its project is AGPL-3.0, so reusing its implementation would
+require a separate licensing and architecture review.
 
-LiveContainer was inspected as a possible renderer backend. Its project is an app
-loader/runtime for already-compiled iOS applications, not a Swift or SwiftUI source
-interpreter. Its `LiveProcess` target initializes a guest runtime and includes a
-custom compiled-payload dynamic-library entry path. This can host executable code;
-it cannot turn an uncompiled Swift source tree into a live SwiftUI view.
+## Separation rules
 
-The project is licensed under AGPL-3.0. XTool does not copy or link LiveContainer
-implementation code in this integration. Reusing its implementation would require
-a separate licensing and architecture review.
-
-## Preview options
-
-A true native preview requires executable code. The practical XTool route is a
-preview-only incremental compilation pipeline that builds the selected app/view
-into a preview-loadable module and hosts it separately from the IPA builder. It
-can skip full IPA packaging and signing, but it cannot skip compilation.
-
-A macOS Simulator renderer is another option; it also compiles the project and
-requires a reachable Mac host. A source-only SwiftUI mock renderer would support
-only a limited subset of SwiftUI and would not accurately execute app state,
-navigation, modifiers, or custom components, so it must not be represented as an
-actual app preview.
-
-## Isolation rules
-
-- Keep Preview state and services separate from IPABuilderView.
-- Do not change the IPA build graph or the embedded compiler engine for canvas UI.
-- Do not call the IPA build action to refresh a preview.
-- Label unavailable rendering honestly; never substitute a static mock and call it
-  a live preview.
+- Source preview must not call MobileProjectBuilder.build.
+- Source preview must not link an app or package an IPA.
+- The static source renderer must never be described as runtime execution.
+- A future native preview host must be a separate service and protocol from IPA
+  packaging, and should be tested independently on real iOS devices.
