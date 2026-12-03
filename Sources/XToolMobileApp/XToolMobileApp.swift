@@ -226,11 +226,19 @@ private struct IPABuilderView: View {
                                 .padding()
                         }
                     } else {
-                        ContentUnavailableView(
-                            "No previous build log",
-                            systemImage: "doc.text",
-                            description: Text("A previous build report will appear here after a build.")
-                        )
+                        VStack(spacing: 10) {
+                            Image(systemName: "doc.text")
+                                .font(.largeTitle)
+                                .foregroundStyle(.secondary)
+                            Text("No previous build log")
+                                .font(.headline)
+                            Text("A previous build report will appear here after a build.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding()
                     }
                 }
                 .navigationTitle("Previous Build")
