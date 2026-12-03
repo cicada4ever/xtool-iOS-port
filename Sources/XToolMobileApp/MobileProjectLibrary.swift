@@ -40,6 +40,28 @@ struct ProjectCreationDraft {
     var iconData: Data?
 }
 
+enum MobileProjectIconSlot {
+    case primary
+    case dark
+    case tinted
+
+    var folderName: String {
+        switch self {
+        case .primary: "Primary"
+        case .dark: "Dark"
+        case .tinted: "Tinted"
+        }
+    }
+
+    var prefix: String {
+        switch self {
+        case .primary: ""
+        case .dark: "Dark"
+        case .tinted: "Tinted"
+        }
+    }
+}
+
 enum MobileProjectLibraryStore {
     private struct LibraryIndex: Codable {
         var schemaVersion = 1
@@ -123,6 +145,27 @@ enum MobileProjectLibraryStore {
         } catch {
             try? fileManager.removeItem(at: container)
             throw error
+        }
+    }
+
+    static func iconDirectory(for project: SavedMobileProject, slot: MobileProjectIconSlot) -> URL {
+        project.containerURL
+            .appendingPathComponent("Icon Variants", isDirectory: true)
+            .appendingPathComponent(slot.folderName, isDirectory: true)
+    }
+
+    static func setIconPath(
+        _ path: String?,
+        slot: MobileProjectIconSlot,
+        on project: inout SavedMobileProject
+    ) {
+        switch slot {
+        case .primary:
+            project.primaryIconPath = path
+        case .dark:
+            project.darkIconPath = path
+        case .tinted:
+            project.tintedIconPath = path
         }
     }
 
