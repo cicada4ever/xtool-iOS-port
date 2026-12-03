@@ -475,6 +475,7 @@ struct SwiftUISourcePreviewView: View {
         guard let projectRoot else {
             screens = []
             selectedScreenID = ""
+            errorMessage = "Open a project in the Project tab to preview its SwiftUI source."
             return
         }
         isScanning = true
@@ -556,7 +557,7 @@ private struct PreviewDeviceFrame: View {
             }
             .shadow(color: .black.opacity(0.16), radius: 18, y: 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .environment(\.colorScheme, appearance == "dark" ? .dark : .light)
+            .environment(\.colorScheme, previewColorScheme)
         }
     }
 }
