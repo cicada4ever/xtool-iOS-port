@@ -92,3 +92,20 @@ build history, and export controls. The Build IPA action is at the bottom of the
 Build screen content rather than pinned over the interface.
 
 Signing and installation remain separate from this build pipeline.
+
+## Background operations
+
+GitHub repository imports and IPA builds use iOS continuous background processing
+on iOS 26 and later. XTool starts the work from the user's action, reports progress
+to the system, and exposes the running operation through the system Live Activity.
+The Live Activity can be used to monitor or cancel the operation.
+
+On iOS 16 through iOS 25, XTool requests UIKit's finite background execution
+grace period. That fallback can help a short operation finish, but iOS may suspend
+the app before a long import or build completes.
+
+Background execution is not an exemption from iOS resource limits. The system
+can end a continuous task under resource pressure, and force-quitting XTool from
+the app switcher cancels the operation. Build logs and build checkpoints remain
+available for diagnosis, but interrupted compiler jobs are not automatically
+resumed from the exact instruction where they stopped.
