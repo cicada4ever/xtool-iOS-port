@@ -55,8 +55,6 @@ struct WorkspaceSettingsView: View {
                 Text("Compiler cache cleanup keeps your source and build history. Deleting saved builds removes build folders, logs, notes and exported IPA files; project source is retained.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 if showingCacheCleared {
                     Label("Compiler caches cleared.", systemImage: "checkmark.circle.fill")
                         .font(.footnote)
@@ -255,18 +253,18 @@ struct BuildRunDetailView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(logText.split(separator: "\n", omittingEmptySubsequences: false).enumerated()), id: \.offset) { index, line in
-                            Text(String(line).isEmpty ? " " : String(line))
+                        ForEach(Array(logText.split(separator: "\n", omittingEmptySubsequences: false).enumerated()), id: \.offset) { row in
+                            Text(String(row.element).isEmpty ? " " : String(row.element))
                                 .font(.system(size: 11, weight: .regular, design: .monospaced))
-                                .foregroundStyle(logColor(String(line)))
+                                .foregroundStyle(logColor(String(row.element)))
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .id(index)
+                                .id(row.offset)
                         }
                     }
                     .padding(13)
                 }
                 .background(Color.black)
-                .onChange(of: logText) { _, newValue in
+                .onChange(of: logText) { newValue in
                     let count = newValue.split(separator: "\n", omittingEmptySubsequences: false).count
                     if count > 0 {
                         withAnimation(.easeOut(duration: 0.15)) {
@@ -309,7 +307,7 @@ struct BuildRunDetailView: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done") { dismiss() }
             }
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: .navigationBarLeading) {
                 Button {
                     UIPasteboard.general.string = logText
                     copied = true
