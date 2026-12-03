@@ -155,19 +155,16 @@ public enum MobileAppManifestGenerator {
             throw GenerationError.noAppEntryPoint
         }
 
+        let requestedAppName = appName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let resolvedAppName = requestedAppName.isEmpty ? discovery.projectName : requestedAppName
+
         return try create(
             in: root,
             discovery: discovery,
             configuration: Configuration(
                 entryPointPath: entryPoint.path,
-                appName: appName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-                    ? appName!
-                    : discovery.projectName,
-                bundleIdentifier: Self.suggestedBundleIdentifier(
-                    for: appName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-                        ? appName!
-                        : discovery.projectName
-                ),
+                appName: resolvedAppName,
+                bundleIdentifier: Self.suggestedBundleIdentifier(for: resolvedAppName),
                 deploymentTarget: "16.0",
                 targetName: entryPoint.typeName
             )
