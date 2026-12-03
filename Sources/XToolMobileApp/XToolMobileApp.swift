@@ -710,6 +710,35 @@ private struct IPABuilderView: View {
         manifestSetupRoute = ManifestSetupRoute(root: root)
     }
 
+    private var selectedBuildIconAssets: MobileAppIconAssets? {
+        guard appIconAssets != nil || darkAppIconAssets != nil || tintedAppIconAssets != nil else {
+            return nil
+        }
+        return MobileAppIconAssets(
+            primary: appIconAssets,
+            dark: darkAppIconAssets,
+            tinted: tintedAppIconAssets
+        )
+    }
+
+    private func refreshProjectSourceIfNeeded(
+        _ record: SavedMobileProject,
+        project: MobileProject
+    ) async throws {
+        guard record.source == .github,
+              let repository = record.repository,
+              !repository.isEmpty else {
+            return
+        }
+        appendLog("Checking GitHub for updates before building…")
+        try await githubClient.refreshSavedProject(
+            repository: repository,
+            branch: record.branch ?? "main",
+            root: project.root
+        )
+        appendLog("GitHub source is up to date.")
+    }
+
     private func buildProjectIPA() async {
         guard !isBuildingProject else { return }
         guard let record = selectedProjectRecord,
@@ -742,20 +771,7 @@ private struct IPABuilderView: View {
         }
 
         do {
-            // A saved GitHub project is synchronized into its own source folder
-            // before every build. Local edits are checked by the sync baseline;
-            // conflicting changes abort rather than being silently overwritten.
-            if record.source == .github,
-               let repository = record.repository,
-               !repository.isEmpty {
-                appendLog("Checking GitHub for updates before building…")
-                try await githubClient.refreshSavedProject(
-                    repository: repository,
-                    branch: record.branch ?? "main",
-                    root: project.root
-                )
-                appendLog("GitHub source is up to date.")
-            }
+            try await refreshProjectSourceIfNeeded(record, project: project)
 
             _ = try MobileAppManifest.load(from: project.root)
             let selectedAppName = appName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -768,16 +784,7 @@ private struct IPABuilderView: View {
             let output = record.buildsURL
             try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
             let buildFolderName = "Build #\\(MobileProjectLibraryStore.nextBuildNumber(for: record))"
-            let selectedAppIcon: MobileAppIconAssets?
-            if appIconAssets != nil || darkAppIconAssets != nil || tintedAppIconAssets != nil {
-                selectedAppIcon = MobileAppIconAssets(
-                    primary: appIconAssets,
-                    dark: darkAppIconAssets,
-                    tinted: tintedAppIconAssets
-                )
-            } else {
-                selectedAppIcon = nil
-            }
+            let selectedAppIcon = selectedBuildIconAssets
 
             let progress = MobileBuildProgress()
             projectBuildProgress = progress
