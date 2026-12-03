@@ -385,7 +385,8 @@ struct SwiftUISourcePreviewView: View {
                         .font(.headline)
                     Text(
                         errorMessage.isEmpty
-                            ? "This project has no recognizable View body yet. Review its Swift source files and project configuration."
+                            ? "This project has no recognizable View body yet. " +
+                                "Review its Swift source files and project configuration."
                             : errorMessage
                     )
                     .font(.footnote)
@@ -399,7 +400,10 @@ struct SwiftUISourcePreviewView: View {
             HStack(spacing: 8) {
                 Image(systemName: "info.circle")
                     .foregroundStyle(.secondary)
-                Text("This preview renders SwiftUI structure and common controls from source. It does not execute app state, navigation actions, or custom business logic.")
+                Text(
+                    "This preview renders SwiftUI structure and common controls from source. " +
+                    "It does not execute app state, navigation actions, or custom business logic."
+                )
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -535,7 +539,8 @@ private struct StaticSwiftUIView: View {
                 children(node)
             }
             .padding(.vertical, 5)
-        case "NavigationStack", "NavigationView", "NavigationSplitView", "Group", "GeometryReader", "Grid", "LazyVGrid", "LazyHGrid", "ForEach":
+        case "NavigationStack", "NavigationView", "NavigationSplitView", "Group",
+             "GeometryReader", "Grid", "LazyVGrid", "LazyHGrid", "ForEach":
             VStack(alignment: .leading, spacing: 10) {
                 children(node)
             }
