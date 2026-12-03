@@ -105,6 +105,8 @@ private enum PreviewCanvasOrientation: CaseIterable, Identifiable {
             "rectangle.portrait"
         case .landscape:
             "rectangle.landscape"
+        case .ipad:
+            "ipad"
         }
     }
 
