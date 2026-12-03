@@ -96,7 +96,8 @@ Signing and installation remain separate from this build pipeline.
 ## Background operations
 
 GitHub repository imports and IPA builds use iOS continuous background processing
-on iOS 26 and later. XTool starts the work from the user's action, reports progress
+on iOS 26 and later. The packaged app declares the Background Processing mode
+and its permitted task identifier. XTool starts the work from the user's action, reports progress
 to the system, and exposes the running operation through the system Live Activity.
 The Live Activity can be used to monitor or cancel the operation.
 
