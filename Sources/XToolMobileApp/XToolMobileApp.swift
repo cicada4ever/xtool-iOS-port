@@ -748,6 +748,13 @@ extension IPABuilderView {
     }
 
     private func buildProjectIPA() async {
+        guard !isBuildingProject else { return }
+        isBuildingProject = true
+        defer {
+            isBuildingProject = false
+            projectBuildProgress = nil
+        }
+
         do {
             try await MobileBackgroundExecution.shared.perform(
                 title: "Building IPA",
@@ -764,7 +771,6 @@ extension IPABuilderView {
     }
 
     private func buildProjectIPAWork() async {
-        guard !isBuildingProject else { return }
         guard let record = selectedProjectRecord,
               let project = selectedProject else {
             appendLog("Open a project from your project library before building.")
@@ -786,12 +792,6 @@ extension IPABuilderView {
         guard engine.supportsClangFrontend, engine.supportsMachOLLD else {
             appendLog("Build stopped: the bundled compiler is missing its Clang frontend or Mach-O linker.")
             return
-        }
-
-        isBuildingProject = true
-        defer {
-            isBuildingProject = false
-            projectBuildProgress = nil
         }
 
         do {
