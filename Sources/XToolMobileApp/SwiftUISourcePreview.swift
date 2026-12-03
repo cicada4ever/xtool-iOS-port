@@ -333,6 +333,27 @@ struct SwiftUISourcePreviewView: View {
                         .padding(.vertical, 8)
                         .background(.thinMaterial, in: Capsule())
                 }
+
+                Menu {
+                    ForEach(["system", "light", "dark"], id: \\.self) { value in
+                        Button {
+                            appearance = value
+                        } label: {
+                            Label(
+                                value.capitalized,
+                                systemImage: appearance == value ? "checkmark" : (
+                                    value == "dark" ? "moon" : value == "light" ? "sun.max" : "circle.lefthalf.filled"
+                                )
+                            )
+                        }
+                    }
+                } label: {
+                    Image(systemName: appearance == "dark" ? "moon" : appearance == "light" ? "sun.max" : "circle.lefthalf.filled")
+                        .font(.caption.weight(.medium))
+                        .frame(width: 34, height: 34)
+                        .background(.thinMaterial, in: Circle())
+                }
+                .accessibilityLabel("Preview appearance")
             }
 
             if screens.count > 1 {
@@ -355,13 +376,22 @@ struct SwiftUISourcePreviewView: View {
                 )
                 .frame(height: deviceLayout == .phoneLandscape ? 290 : 430)
             } else {
-                ContentUnavailableView(
-                    "No SwiftUI screens found",
-                    systemImage: "rectangle.dashed",
-                    description: Text(errorMessage.isEmpty
-                        ? "This project has no recognizable View body yet. Open Project Configuration to inspect its Swift sources."
-                        : errorMessage)
-                )
+                VStack(spacing: 10) {
+                    Image(systemName: "rectangle.dashed")
+                        .font(.largeTitle)
+                        .foregroundStyle(.secondary)
+                    Text("No SwiftUI screens found")
+                        .font(.headline)
+                    Text(
+                        errorMessage.isEmpty
+                            ? "This project has no recognizable View body yet. Review its Swift source files and project configuration."
+                            : errorMessage
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 300)
+                }
                 .frame(maxWidth: .infinity, minHeight: 220)
             }
 
@@ -406,6 +436,16 @@ private struct PreviewDeviceFrame: View {
     let screen: SwiftUIPreviewScreen
     let deviceLayout: PreviewDeviceLayout
     let appearance: String
+
+    @Environment(\\.colorScheme) private var systemColorScheme
+
+    private var previewColorScheme: ColorScheme {
+        switch appearance {
+        case "dark": .dark
+        case "light": .light
+        default: systemColorScheme
+        }
+    }
 
     private var node: SwiftUIPreviewNode {
         SwiftUISourcePreview.parse(screen.bodySource)
