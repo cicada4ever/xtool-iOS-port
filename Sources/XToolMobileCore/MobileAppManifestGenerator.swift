@@ -131,7 +131,7 @@ public enum MobileAppManifestGenerator {
             struct XToolGeneratedApp: App {
                 var body: some Scene {
                     WindowGroup {
-                        \\(rootView)()
+                        \(rootView)()
                     }
                 }
             }
@@ -400,7 +400,7 @@ public enum MobileAppManifestGenerator {
         struct XToolGeneratedApp: App {
             var body: some Scene {
                 WindowGroup {
-                    \\(rootView)()
+                    \(rootView)()
                 }
             }
         }
