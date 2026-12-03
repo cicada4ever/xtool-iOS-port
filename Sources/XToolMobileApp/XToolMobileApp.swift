@@ -314,11 +314,21 @@ extension IPABuilderView {
         Form {
             projectAndBuildEnvironmentSection
 
-            BuildLogSection(
-                lines: $logLines,
-                hasPreviousReport: previousBuildLog != nil,
-                onPreviousReport: { showingPreviousBuild = true }
-            )
+            Section("Build") {
+                BuildActionSection(
+                    isBuilding: isBuildingProject,
+                    progress: progressValue,
+                    phase: buildPhase,
+                    completedSteps: completedSteps,
+                    totalSteps: totalSteps,
+                    isDisabled: isBuildingProject || isPreparingManifest || !hasBuildManifest,
+                    onCancel: {
+                        projectBuildProgress?.cancel()
+                        appendLog("Cancellation requested. Waiting for the current native compiler step to finish.")
+                    },
+                    onBuild: { Task { await buildProjectIPA() } }
+                )
+            }
 
             if latestIPA != nil {
                 outputSection
@@ -334,21 +344,11 @@ extension IPABuilderView {
                 }
             }
 
-            Section {
-                BuildActionSection(
-                    isBuilding: isBuildingProject,
-                    progress: progressValue,
-                    phase: buildPhase,
-                    completedSteps: completedSteps,
-                    totalSteps: totalSteps,
-                    isDisabled: isBuildingProject || isPreparingManifest || !hasBuildManifest,
-                    onCancel: {
-                        projectBuildProgress?.cancel()
-                        appendLog("Cancellation requested. Waiting for the current native compiler step to finish.")
-                    },
-                    onBuild: { Task { await buildProjectIPA() } }
-                )
-            }
+            BuildLogSection(
+                lines: $logLines,
+                hasPreviousReport: previousBuildLog != nil,
+                onPreviousReport: { showingPreviousBuild = true }
+            )
         }
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Build")
