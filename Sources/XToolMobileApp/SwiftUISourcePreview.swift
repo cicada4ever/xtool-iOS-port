@@ -251,7 +251,7 @@ enum SwiftUISourcePreview {
     }
 
     private static func firstStringLiteral(in line: String) -> String? {
-        let pattern = #""((?:\.|[^"\\])*)""#
+        let pattern = #""((?:\\.|[^"\\])*)""#
         guard let expression = try? NSRegularExpression(pattern: pattern),
               let match = expression.firstMatch(
                 in: line,
