@@ -183,16 +183,7 @@ private struct IPABuilderView: View {
             }
         }
         .sheet(isPresented: $showingGitHubAccount) {
-            NavigationStack {
-                IDEGitHubView(onOpen: { _ in }, client: githubClient)
-                    .navigationTitle("GitHub Account")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showingGitHubAccount = false }
-                        }
-                    }
-            }
+            IDEGitHubAccountView(client: githubClient)
         }
         .sheet(isPresented: $showingBuildHistory) {
             if let selectedProjectRecord {
