@@ -162,7 +162,9 @@ private struct AppIconSlotView: View {
         ) { result in
             importFile(result)
         }
-        .task {
+        .task(id: directory.path) {
+            preview = nil
+            assets = nil
             restore()
         }
         .onChange(of: selectedPhoto) { item in
