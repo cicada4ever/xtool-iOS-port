@@ -229,9 +229,10 @@ enum MobileProjectLibraryStore {
 
     static func clearCompilerCaches(for projects: [SavedMobileProject]) throws {
         for project in projects {
-            let cache = project.sourceRoot.appendingPathComponent(".xtool-mobile-cache", isDirectory: true)
-            if FileManager.default.fileExists(atPath: cache.path) {
-                try FileManager.default.removeItem(at: cache)
+            try MobileModuleCache.clear(in: project.buildsURL)
+            let binaryCache = project.sourceRoot.appendingPathComponent(".xtool-mobile-cache", isDirectory: true)
+            if FileManager.default.fileExists(atPath: binaryCache.path) {
+                try FileManager.default.removeItem(at: binaryCache)
             }
         }
     }
