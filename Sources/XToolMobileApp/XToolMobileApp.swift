@@ -207,7 +207,7 @@ extension IPABuilderView {
                         appName = manifest.name
                     }
                     manifestSetupReason = ""
-                    appendLog("Saved project configuration: \\(manifestURL.lastPathComponent)")
+                    appendLog("Saved project configuration: \(manifestURL.lastPathComponent)")
                     manifestSetupRoute = nil
                 }
             }
@@ -514,7 +514,7 @@ extension IPABuilderView {
             // user opens it, and version/unsaved editor values start clean each launch.
             selectedProjectID = nil
         } catch {
-            appendLog("Could not load project library: \\(error.localizedDescription)")
+            appendLog("Could not load project library: \(error.localizedDescription)")
         }
     }
 
@@ -550,7 +550,7 @@ extension IPABuilderView {
             registerProject(record)
             pendingProjectDraft = nil
         } catch {
-            appendLog("Could not import project from Files: \\(error.localizedDescription)")
+            appendLog("Could not import project from Files: \(error.localizedDescription)")
             manifestSetupReason = error.localizedDescription
         }
     }
@@ -572,7 +572,7 @@ extension IPABuilderView {
             registerProject(record)
             pendingProjectDraft = nil
         } catch {
-            appendLog("Could not add GitHub project to the library: \\(error.localizedDescription)")
+            appendLog("Could not add GitHub project to the library: \(error.localizedDescription)")
         }
     }
 
@@ -582,7 +582,7 @@ extension IPABuilderView {
         do {
             try MobileProjectLibraryStore.save(savedProjects)
         } catch {
-            appendLog("Project was imported but its library record could not be saved: \\(error.localizedDescription)")
+            appendLog("Project was imported but its library record could not be saved: \(error.localizedDescription)")
         }
         openProject(record)
     }
@@ -619,7 +619,7 @@ extension IPABuilderView {
             from: MobileProjectLibraryStore.iconDirectory(for: record, slot: .tinted),
             prefix: MobileProjectIconSlot.tinted.prefix
         )?.assets
-        logLines = ["Opened project: \\(record.name)"]
+        logLines = ["Opened project: \(record.name)"]
         manifestSetupReason = ""
         selectedTab = .appearance
 
@@ -628,7 +628,7 @@ extension IPABuilderView {
         do {
             try MobileProjectLibraryStore.update(updated, in: &savedProjects)
         } catch {
-            appendLog("Could not update project usage: \\(error.localizedDescription)")
+            appendLog("Could not update project usage: \(error.localizedDescription)")
         }
 
         if hasBuildManifest {
@@ -653,7 +653,7 @@ extension IPABuilderView {
         do {
             try MobileProjectLibraryStore.update(record, in: &savedProjects)
         } catch {
-            appendLog("Could not save the project icon: \\(error.localizedDescription)")
+            appendLog("Could not save the project icon: \(error.localizedDescription)")
         }
     }
 
@@ -665,7 +665,7 @@ extension IPABuilderView {
                 resetTransientAppearance()
             }
         } catch {
-            appendLog("Could not delete project: \\(error.localizedDescription)")
+            appendLog("Could not delete project: \(error.localizedDescription)")
         }
     }
 
@@ -796,14 +796,14 @@ extension IPABuilderView {
             _ = try MobileAppManifest.load(from: project.root)
             let selectedAppName = appName.trimmingCharacters(in: .whitespacesAndNewlines)
                 .isEmpty ? record.name : appName.trimmingCharacters(in: .whitespacesAndNewlines)
-            let selectedAppVersion = "\\(versionMajor).\\(versionMinor).\\(versionPatch)"
+            let selectedAppVersion = "\(versionMajor).\(versionMinor).\(versionPatch)"
             var updatedRecord = record
             updatedRecord.name = selectedAppName
             try MobileProjectLibraryStore.update(updatedRecord, in: &savedProjects)
 
             let output = record.buildsURL
             try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-            let buildFolderName = "Build #\\(MobileProjectLibraryStore.nextBuildNumber(for: record))"
+            let buildFolderName = "Build #\(MobileProjectLibraryStore.nextBuildNumber(for: record))"
             let selectedAppIcon = selectedBuildIconAssets
 
             let progress = MobileBuildProgress()
@@ -812,7 +812,7 @@ extension IPABuilderView {
             buildPhase = "Preparing build"
             completedSteps = 0
             totalSteps = 1
-            appendLog("Building \\(selectedAppName) as \\(buildFolderName)…")
+            appendLog("Building \(selectedAppName) as \(buildFolderName)…")
 
             let worker = Task.detached(priority: .userInitiated) {
                 defer { progress.finish() }
@@ -942,7 +942,7 @@ extension IPABuilderView {
                 }.value
                 previousBuildLog = recovered
             } catch {
-                appendLog("Could not recover the previous build log: \\(error.localizedDescription)")
+                appendLog("Could not recover the previous build log: \(error.localizedDescription)")
             }
         }
     }
