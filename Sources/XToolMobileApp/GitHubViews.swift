@@ -649,7 +649,7 @@ private struct GitHubAccountSheet: View {
 
 struct IDEGitHubAccountView: View {
     @ObservedObject var client: IDEGitHubClient
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @State private var showingAccount = true
     @State private var personalToken = ""
 
