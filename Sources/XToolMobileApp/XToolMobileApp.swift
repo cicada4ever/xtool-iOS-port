@@ -458,113 +458,19 @@ private struct IPABuilderView: View {
         }
     }
 
-    private var projectSection: some View {
-        Section("Project") {
-            Picker("Source", selection: $projectSourceIsGitHub) {
-                Text("GitHub").tag(true)
-                Text("Files").tag(false)
-            }
-            .pickerStyle(.segmented)
-            .disabled(isBuildingProject || githubClient.busy)
-
-            if projectSourceIsGitHub {
-                Button {
-                    showingGitHubImporter = true
-                } label: {
-                    Label(
-                        selectedProject == nil ? "Choose from GitHub…" : "Change GitHub Project…",
-                        systemImage: "chevron.left.forwardslash.chevron.right"
-                    )
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .disabled(isBuildingProject || githubClient.busy)
-            } else {
-                Button {
-                    showingProjectImporter = true
-                } label: {
-                    Label(
-                        selectedProject == nil ? "Choose Project…" : "Change Project…",
-                        systemImage: "folder"
-                    )
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .disabled(isBuildingProject)
-            }
-
-            if let project = selectedProject {
-                LabeledContent("Selected") {
-                    Text(project.name)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .multilineTextAlignment(.trailing)
-                }
-
-                if isPreparingManifest {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("Generating XTool configuration…")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                } else if hasBuildManifest {
-                    Label("XTool configuration ready", systemImage: "checkmark.circle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-
-                    if !manifestSetupReason.isEmpty {
-                        Text(manifestSetupReason)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    Button {
-                        presentManifestSetup(for: project.root)
-                    } label: {
-                        Label("Edit configuration", systemImage: "slider.horizontal.3")
-                            .font(.footnote)
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    Label(
-                        "Project configuration needs attention",
-                        systemImage: "exclamationmark.triangle.fill"
-                    )
-                    .font(.footnote)
-                    .foregroundStyle(.orange)
-
-                    if !manifestSetupReason.isEmpty {
-                        Text(manifestSetupReason)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    Button {
-                        presentManifestSetup(for: project.root)
-                    } label: {
-                        Label("Complete project setup", systemImage: "slider.horizontal.3")
-                            .font(.footnote)
-                    }
-                    .buttonStyle(.plain)
-                }
-            } else {
-                Text("Choose a prepared project from GitHub or Files to get started.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
     private var appDetailsSection: some View {
-        Section("App Details") {
-            TextField("App name", text: $appName)
-                .textInputAutocapitalization(.words)
-                .autocorrectionDisabled()
-                .disabled(isBuildingProject)
-                .accessibilityLabel("App name")
+        Section("Application Details") {
+            HStack(spacing: 12) {
+                Text("Name")
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 8)
+                TextField("Application name", text: $appName)
+                    .textInputAutocapitalization(.words)
+                    .autocorrectionDisabled()
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 190)
+                    .disabled(isBuildingProject)
+            }
 
             Button(action: beginVersionSelection) {
                 HStack {
@@ -593,29 +499,6 @@ private struct IPABuilderView: View {
         )
     }
 
-    private var buildEnvironmentSection: some View {
-        Section("Build Environment") {
-            HStack(spacing: 12) {
-                if isPreparingBundledRuntime {
-                    ProgressView()
-                } else {
-                    Image(systemName: buildEnvironmentSymbol)
-                        .foregroundStyle(buildEnvironmentReady ? .green : .secondary)
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(buildEnvironmentReady ? "Ready to build" : "Preparing build environment")
-                        .font(.subheadline.weight(.medium))
-                    Text(buildEnvironmentMessage)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .accessibilityElement(children: .combine)
-        }
-    }
-
     private var outputSection: some View {
         Section("Output") {
             if let latestIPA {
@@ -638,40 +521,72 @@ private struct IPABuilderView: View {
     }
 
     private var buildLogSection: some View {
-        Section {
-            DisclosureGroup(isExpanded: $isLogExpanded) {
-                VStack(alignment: .leading, spacing: 10) {
-                    ScrollView {
-                        Text(logLines.suffix(180).joined(separator: "\n"))
-                            .font(.footnote.monospaced())
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(10)
+        Section("Build Log") {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 5) {
+                        ForEach(Array(logLines.suffix(450).enumerated()), id: \\.offset) { index, line in
+                            Text(line.isEmpty ? " " : line)
+                                .font(.system(size: 11, weight: .regular, design: .monospaced))
+                                .foregroundStyle(buildLogColor(for: line))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .textSelection(.enabled)
+                                .id(index)
+                        }
                     }
-                    .frame(height: 180)
-                    .background(
-                        Color(uiColor: .tertiarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    )
+                    .padding(12)
+                }
+                .frame(height: 330)
+                .background(Color.black, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .stroke(Color.white.opacity(0.10), lineWidth: 0.7)
+                }
+                .onAppear {
+                    let last = min(logLines.count, 450) - 1
+                    if last >= 0 { proxy.scrollTo(last, anchor: .bottom) }
+                }
+                .onChange(of: logLines.count) { _ in
+                    let last = min(logLines.count, 450) - 1
+                    if last >= 0 {
+                        withAnimation(.easeOut(duration: 0.12)) {
+                            proxy.scrollTo(last, anchor: .bottom)
+                        }
+                    }
+                }
+            }
 
-                    HStack {
-                        Button("Clear") {
-                            logLines.removeAll()
-                        }
-                        Spacer()
-                        if previousBuildLog != nil {
-                            Button("Previous report") {
-                                showingPreviousBuild = true
-                            }
-                        }
+            HStack {
+                Button("Clear visible log") {
+                    logLines.removeAll()
+                }
+                .font(.footnote)
+                Spacer()
+                if previousBuildLog != nil {
+                    Button("Previous report") {
+                        showingPreviousBuild = true
                     }
                     .font(.footnote)
                 }
-                .padding(.top, 8)
-            } label: {
-                Label("Build Log", systemImage: "terminal")
             }
         }
+    }
+
+    private func buildLogColor(for line: String) -> Color {
+        let value = line.lowercased()
+        if value.contains("error") || value.contains("failed") || value.contains("fatal") {
+            return Color(red: 1, green: 0.34, blue: 0.36)
+        }
+        if value.contains("warning") {
+            return Color(red: 1, green: 0.74, blue: 0.32)
+        }
+        if value.contains("success") || value.contains("ready") || value.contains("completed") {
+            return Color(red: 0.30, green: 0.92, blue: 0.60)
+        }
+        if value.contains("compiling") || value.contains("linking") || value.contains("packaging") {
+            return Color(red: 0.37, green: 0.73, blue: 1)
+        }
+        return Color(red: 0.84, green: 0.87, blue: 0.91)
     }
 
     private var buildActionBar: some View {
@@ -683,7 +598,7 @@ private struct IPABuilderView: View {
                         Text(buildPhase.isEmpty ? "Starting build…" : buildPhase)
                             .lineLimit(2)
                         Spacer()
-                        Text("\(completedSteps)/\(max(totalSteps, 1))")
+                        Text("\\(completedSteps)/\\(max(totalSteps, 1))")
                             .monospacedDigit()
                     }
                     .font(.footnote)
@@ -705,10 +620,7 @@ private struct IPABuilderView: View {
             .controlSize(.large)
             .disabled(isBuildingProject || isPreparingManifest || !hasBuildManifest)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
-        .background(Color(uiColor: .systemBackground))
+        .padding(.vertical, 8)
     }
 
     private var formattedAppVersion: String {
@@ -772,45 +684,139 @@ private struct IPABuilderView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func importProject(_ result: Result<[URL], Error>) {
-        guard !isBuildingProject else {
-            appendLog("Wait for the current build to finish before changing projects.")
-            return
+    private func loadProjects() {
+        do {
+            savedProjects = try MobileProjectLibraryStore.load()
+            // The launch screen is the library. A project is activated only when the
+            // user opens it, and version/unsaved editor values start clean each launch.
+            selectedProjectID = nil
+        } catch {
+            appendLog("Could not load project library: \\(error.localizedDescription)")
         }
+    }
 
+    private func resetTransientAppearance() {
+        appName = ""
+        versionMajor = 1
+        versionMinor = 0
+        versionPatch = 0
+        appIconAssets = nil
+        darkAppIconAssets = nil
+        tintedAppIconAssets = nil
+        latestIPA = nil
+        logLines = ["XTool is ready."]
+    }
+
+    private func beginPendingProjectImport() {
+        guard let draft = pendingProjectDraft else { return }
+        if draft.source == .github {
+            showingGitHubImporter = true
+        } else {
+            showingProjectImporter = true
+        }
+    }
+
+    private func importProjectFromFiles(_ result: Result<[URL], Error>) {
+        guard !isBuildingProject, let draft = pendingProjectDraft else { return }
         do {
             guard let url = try result.get().first else { return }
             let scoped = url.startAccessingSecurityScopedResource()
-            let selected = MobileProject(root: url)
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let record = try MobileProjectLibraryStore.create(from: url, draft: draft)
+            registerProject(record)
+            pendingProjectDraft = nil
+        } catch {
+            appendLog("Could not import project from Files: \\(error.localizedDescription)")
+            manifestSetupReason = error.localizedDescription
+        }
+    }
 
-            do {
-                try selected.validate()
-            } catch {
-                if scoped { url.stopAccessingSecurityScopedResource() }
-                throw error
+    private func adoptGitHubProject(at url: URL) {
+        guard let draft = pendingProjectDraft else {
+            appendLog("Choose New Project before importing a GitHub repository.")
+            return
+        }
+        do {
+            let checkout = IDEGitHubClient.checkout(in: url)
+            let record = try MobileProjectLibraryStore.create(
+                from: url,
+                draft: draft,
+                repository: checkout?.repository,
+                branch: checkout?.branch,
+                adoptManagedImport: true
+            )
+            registerProject(record)
+            pendingProjectDraft = nil
+        } catch {
+            appendLog("Could not add GitHub project to the library: \\(error.localizedDescription)")
+        }
+    }
+
+    private func registerProject(_ record: SavedMobileProject) {
+        savedProjects.removeAll { $0.id == record.id }
+        savedProjects.insert(record, at: 0)
+        do {
+            try MobileProjectLibraryStore.save(savedProjects)
+        } catch {
+            appendLog("Project was imported but its library record could not be saved: \\(error.localizedDescription)")
+        }
+        openProject(record)
+    }
+
+    private func openProject(_ record: SavedMobileProject) {
+        guard !isBuildingProject else { return }
+        selectedProjectID = record.id
+        appName = record.name
+        versionMajor = 1
+        versionMinor = 0
+        versionPatch = 0
+        latestIPA = nil
+        logLines = ["Opened project: \\(record.name)"]
+        manifestSetupReason = ""
+        selectedTab = .appearance
+
+        var updated = record
+        updated.lastOpenedAt = Date()
+        do {
+            try MobileProjectLibraryStore.update(updated, in: &savedProjects)
+        } catch {
+            appendLog("Could not update project usage: \\(error.localizedDescription)")
+        }
+
+        if let iconPath = record.primaryIconPath,
+           let data = try? Data(contentsOf: URL(fileURLWithPath: iconPath)) {
+            let assetsDirectory = record.containerURL
+                .appendingPathComponent("Project Assets", isDirectory: true)
+                .appendingPathComponent("Primary", isDirectory: true)
+            if let prepared = try? AppIconSelection.prepare(data: data, in: assetsDirectory) {
+                appIconAssets = prepared.assets
             }
+        }
 
-            projectScopeURL?.stopAccessingSecurityScopedResource()
-            project = selected
-            projectScopeURL = scoped ? url : nil
-            latestIPA = nil
-            if appName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                appName = (try? MobileAppManifest.load(from: url).name) ?? selected.name
-            }
+        if hasBuildManifest {
+            appendLog("XTool project configuration found.")
+        } else {
+            prepareProjectManifest(in: record.sourceRoot)
+        }
+        recoverPreviousBuildLog()
+    }
 
-            appendLog("Project selected: \(selected.name)")
-            if FileManager.default.fileExists(
-                atPath: url.appendingPathComponent(MobileAppManifest.filename).path
-            ) {
-                manifestSetupReason = ""
-                appendLog("XTool mobile build configuration found.")
-            } else {
-                appendLog("No xtool-mobile.json found. Detecting the app entry point and generating one automatically…")
-                prepareProjectManifest(in: url)
+    private func deleteProject(_ record: SavedMobileProject) {
+        do {
+            try MobileProjectLibraryStore.remove(record, from: &savedProjects)
+            if selectedProjectID == record.id {
+                selectedProjectID = nil
+                resetTransientAppearance()
             }
         } catch {
-            appendLog("Could not open project: \(error)")
+            appendLog("Could not delete project: \\(error.localizedDescription)")
         }
+    }
+
+    private func presentGitHubAccountIfNeeded() {
+        guard openAccountAfterSettings else { return }
+        openAccountAfterSettings = false
+        showingGitHubAccount = true
     }
 
     private func prepareProjectManifest(in root: URL) {
