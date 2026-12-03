@@ -406,6 +406,11 @@ final class IDEGitHubClient: ObservableObject {
         downloadTotal = changed.count
         downloadCompleted = 0
         status = changed.isEmpty ? "Project is already up to date." : "Downloading sources…"
+        MobileBackgroundExecution.shared.updateProgress(
+            completed: 0,
+            total: max(changed.count, 1),
+            subtitle: changed.isEmpty ? "Repository is already up to date" : "Preparing \(changed.count) files"
+        )
         let fm = FileManager.default
 
         func currentHash(_ path: String) throws -> String? {
@@ -466,6 +471,11 @@ final class IDEGitHubClient: ObservableObject {
                 guard let data else {
                     next.removeValue(forKey: path)
                     downloadCompleted += 1
+                    MobileBackgroundExecution.shared.updateProgress(
+                        completed: downloadCompleted,
+                        total: max(downloadTotal, 1),
+                        subtitle: "Importing \(downloadCompleted) of \(max(downloadTotal, 1)) files"
+                    )
                     continue
                 }
                 guard let entry = remote[path] else {
@@ -476,6 +486,11 @@ final class IDEGitHubClient: ObservableObject {
                 try data.write(to: staged)
                 next[path] = Baseline(sha: entry.sha, hash: Self.hash(data))
                 downloadCompleted += 1
+                MobileBackgroundExecution.shared.updateProgress(
+                    completed: downloadCompleted,
+                    total: max(downloadTotal, 1),
+                    subtitle: "Importing \(downloadCompleted) of \(max(downloadTotal, 1)) files"
+                )
             }
         }
 
@@ -526,6 +541,11 @@ final class IDEGitHubClient: ObservableObject {
             throw error
         }
         status = "Imported \(repository) · \(branch) · \(commitSHA.prefix(8))"
+        MobileBackgroundExecution.shared.updateProgress(
+            completed: 1,
+            total: 1,
+            subtitle: "Repository import complete"
+        )
     }
 
     func refreshSavedProject(repository: String, branch: String, root: URL) async throws {
@@ -565,7 +585,15 @@ final class IDEGitHubClient: ObservableObject {
         operation = Task { @MainActor in
             defer { busy = false }
             do {
-                try await synchronize(repository: repository, branch: branch, root: root)
+                try await MobileBackgroundExecution.shared.perform(
+                    title: "Importing GitHub repository",
+                    subtitle: repository,
+                    onExpiration: {
+                        self.operation?.cancel()
+                    }
+                ) {
+                    try await self.synchronize(repository: repository, branch: branch, root: root)
+                }
                 importedProjectURL = root
                 completion(root)
             } catch is CancellationError {
