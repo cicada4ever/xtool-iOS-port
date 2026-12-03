@@ -169,7 +169,7 @@ private struct PreviewCanvasControls: View {
             }
             .modifier(PreviewGlassButtonModifier())
             .controlSize(.small)
-            .accessibilityLabel("Preview device: \\(orientation.title)")
+            .accessibilityLabel("Preview device: \(orientation.title)")
 
             if showsFullScreenButton {
                 Button {
