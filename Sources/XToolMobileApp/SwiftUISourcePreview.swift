@@ -351,9 +351,9 @@ struct SwiftUISourcePreviewView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Live UI preview")
+                    Text("SwiftUI source preview")
                         .font(.headline)
-                    Text("Source-rendered · no IPA build")
+                    Text("Static source rendering · no IPA build")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -453,8 +453,8 @@ struct SwiftUISourcePreviewView: View {
                 Image(systemName: "info.circle")
                     .foregroundStyle(.secondary)
                 Text(
-                    "This preview renders SwiftUI structure and common controls from source. " +
-                    "It does not execute app state, navigation actions, or custom business logic."
+                    "This is a best-effort static rendering of SwiftUI structure and common controls. " +
+                    "It does not run project code, so dynamic state, navigation, and custom view logic are not interactive."
                 )
                     .font(.caption)
                     .foregroundStyle(.secondary)
