@@ -381,11 +381,27 @@ private enum PreviewDeviceLayout: String, CaseIterable, Identifiable {
         }
     }
 
-    var aspectRatio: CGFloat {
+    // Representative logical-point canvases, not one exact device model.
+    var logicalSize: CGSize {
         switch self {
-        case .phonePortrait: 0.46
-        case .phoneLandscape: 2.16
-        case .ipad: 0.72
+        case .phonePortrait: CGSize(width: 393, height: 852)
+        case .phoneLandscape: CGSize(width: 852, height: 393)
+        case .ipad: CGSize(width: 820, height: 1180)
+        }
+    }
+
+    var cornerRadius: CGFloat {
+        switch self {
+        case .phonePortrait, .phoneLandscape: 48
+        case .ipad: 28
+        }
+    }
+
+    var statusBarHeight: CGFloat {
+        switch self {
+        case .phonePortrait: 54
+        case .phoneLandscape: 30
+        case .ipad: 48
         }
     }
 }
@@ -399,6 +415,7 @@ struct SwiftUISourcePreviewView: View {
     @State private var appearance = "system"
     @State private var errorMessage = ""
     @State private var isScanning = false
+    @State private var isShowingFullScreen = false
 
     private var selectedScreen: SwiftUIPreviewScreen? {
         screens.first(where: { $0.id == selectedScreenID }) ?? screens.first
@@ -455,6 +472,18 @@ struct SwiftUISourcePreviewView: View {
                         .background(.thinMaterial, in: Circle())
                 }
                 .accessibilityLabel("Preview appearance")
+
+                if selectedScreen != nil {
+                    Button {
+                        isShowingFullScreen = true
+                    } label: {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.caption.weight(.semibold))
+                            .frame(width: 34, height: 34)
+                            .background(.thinMaterial, in: Circle())
+                    }
+                    .accessibilityLabel("Show preview full screen")
+                }
             }
 
             if screens.count > 1 {
@@ -526,6 +555,45 @@ struct SwiftUISourcePreviewView: View {
         .task(id: projectRoot?.path) {
             await scan()
         }
+        .fullScreenCover(isPresented: $isShowingFullScreen) {
+            NavigationStack {
+                ZStack {
+                    Color(uiColor: .secondarySystemGroupedBackground).ignoresSafeArea()
+                    if let selectedScreen {
+                        PreviewDeviceFrame(
+                            screen: selectedScreen,
+                            deviceLayout: deviceLayout,
+                            appearance: appearance
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Done") { isShowingFullScreen = false }
+                    }
+                    ToolbarItem(placement: .principal) {
+                        Text(selectedScreen?.title ?? "Preview")
+                            .font(.headline)
+                            .lineLimit(1)
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            ForEach(PreviewDeviceLayout.allCases) { layout in
+                                Button {
+                                    deviceLayout = layout
+                                } label: {
+                                    Label(layout.title, systemImage: deviceLayout == layout ? "checkmark" : layout.symbol)
+                                }
+                            }
+                        } label: {
+                            Image(systemName: deviceLayout.symbol)
+                        }
+                        .accessibilityLabel("Preview device")
+                    }
+                }
+            }
+        }
     }
 
     private func scan() async {
@@ -577,53 +645,74 @@ private struct PreviewDeviceFrame: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let availableWidth = geometry.size.width
-            let availableHeight = geometry.size.height
-            // Fit the device to both available dimensions while preserving its
-            // physical aspect ratio; never stretch the simulated screen.
-            let width = max(
-                1,
-                min(availableWidth - 24, (availableHeight - 24) * deviceLayout.aspectRatio)
+            let logicalSize = deviceLayout.logicalSize
+            let availableWidth = max(1, geometry.size.width - 32)
+            let availableHeight = max(1, geometry.size.height - 32)
+            let scale = min(
+                availableWidth / logicalSize.width,
+                availableHeight / logicalSize.height
             )
-            let height = width / deviceLayout.aspectRatio
+            let renderedSize = CGSize(
+                width: logicalSize.width * scale,
+                height: logicalSize.height * scale
+            )
 
-            VStack(spacing: 0) {
-                HStack {
-                    Text("9:41")
-                        .font(.system(size: 10, weight: .semibold))
-                    Spacer()
-                    Image(systemName: "wifi")
-                    Image(systemName: "battery.100")
+            deviceSurface(logicalSize: logicalSize)
+                .frame(width: logicalSize.width, height: logicalSize.height)
+                .scaleEffect(scale, anchor: .topLeading)
+                .frame(width: renderedSize.width, height: renderedSize.height, alignment: .topLeading)
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: deviceLayout.cornerRadius * scale,
+                        style: .continuous
+                    )
+                )
+                .overlay {
+                    RoundedRectangle(
+                        cornerRadius: deviceLayout.cornerRadius * scale,
+                        style: .continuous
+                    )
+                    .stroke(Color.primary.opacity(0.18), lineWidth: max(0.7, scale))
                 }
-                .font(.system(size: 9))
-                .padding(.horizontal, 18)
-                .padding(.vertical, 8)
-
-                Divider()
-
-                ScrollView {
-                    StaticSwiftUIView(node: node)
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                }
-                .scrollIndicators(.hidden)
-
-                Capsule()
-                    .fill(Color.primary.opacity(0.7))
-                    .frame(width: 78, height: 4)
-                    .padding(.vertical, 7)
-            }
-            .frame(width: width, height: height)
-            .background(Color(uiColor: .systemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: deviceLayout == .ipad ? 24 : 28, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: deviceLayout == .ipad ? 24 : 28, style: .continuous)
-                    .stroke(Color.primary.opacity(0.17), lineWidth: 1)
-            }
-            .shadow(color: .black.opacity(0.16), radius: 18, y: 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .environment(\.colorScheme, previewColorScheme)
+                .shadow(color: .black.opacity(0.17), radius: 16 * scale, y: 7 * scale)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    private func deviceSurface(logicalSize: CGSize) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("9:41")
+                    .font(.system(size: 17, weight: .semibold))
+                Spacer()
+                Image(systemName: "wifi")
+                Image(systemName: "battery.100")
+            }
+            .font(.system(size: 15))
+            .padding(.horizontal, 24)
+            .frame(height: deviceLayout.statusBarHeight)
+
+            Divider()
+
+            ScrollView {
+                StaticSwiftUIView(node: node)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .padding(20)
+            }
+            .scrollIndicators(.hidden)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Capsule()
+                .fill(Color.primary.opacity(0.7))
+                .frame(width: 108, height: 5)
+                .padding(.vertical, 12)
+        }
+        .frame(width: logicalSize.width, height: logicalSize.height)
+        .background(Color(uiColor: .systemBackground))
+        .clipShape(
+            RoundedRectangle(cornerRadius: deviceLayout.cornerRadius, style: .continuous)
+        )
+        .environment(\.colorScheme, previewColorScheme)
     }
 }
 
