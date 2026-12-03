@@ -246,7 +246,7 @@ final class IDEGitHubClient: ObservableObject {
         branches = []
         loadingBranches = true
         lastError = ""
-        status = "Selected \\(fullName). Loading branches…"
+        status = "Selected \(fullName). Loading branches…"
     }
 
     func loadBranches(for fullName: String, defaultBranch: String) async {
@@ -268,14 +268,14 @@ final class IDEGitHubClient: ObservableObject {
 
         do {
             let values = try await apiArray(
-                "repos/\\(component(String(parts[0])))/\\(component(String(parts[1])))/branches?per_page=100"
+                "repos/\(component(String(parts[0])))/\(component(String(parts[1])))/branches?per_page=100"
             )
             guard selectedRepository.caseInsensitiveCompare(fullName) == .orderedSame else { return }
             branches = values.compactMap { $0["name"] as? String }.sorted()
             if !branches.contains(selectedBranch) {
                 selectedBranch = branches.first ?? defaultBranch
             }
-            status = "Selected \\(fullName). Choose a branch to import."
+            status = "Selected \(fullName). Choose a branch to import."
         } catch {
             guard selectedRepository.caseInsensitiveCompare(fullName) == .orderedSame else { return }
             lastError = String(describing: error)
@@ -474,7 +474,7 @@ final class IDEGitHubClient: ObservableObject {
                               let content = blob["content"] as? String,
                               let data = Data(base64Encoded: content, options: .ignoreUnknownCharacters),
                               data.count <= 20_000_000 else {
-                            throw MobileProjectBuildError.invalid("Unsupported or oversized blob: \\(path)")
+                            throw MobileProjectBuildError.invalid("Unsupported or oversized blob: \(path)")
                         }
                         return (path, data as Data?)
                     }
@@ -500,7 +500,7 @@ final class IDEGitHubClient: ObservableObject {
                     continue
                 }
                 guard let entry = remote[path] else {
-                    throw MobileProjectBuildError.invalid("Repository entry disappeared during import: \\(path)")
+                    throw MobileProjectBuildError.invalid("Repository entry disappeared during import: \(path)")
                 }
                 let staged = try MobileWorkspaceTools.destination(path, in: stage)
                 try fm.createDirectory(at: staged.deletingLastPathComponent(), withIntermediateDirectories: true)
