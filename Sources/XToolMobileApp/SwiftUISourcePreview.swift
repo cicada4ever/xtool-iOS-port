@@ -38,8 +38,8 @@ enum SwiftUISourcePreview {
         // this raw string so NSRegularExpression receives real word/whitespace tokens.
         // Match concrete SwiftUI View type declarations. Raw-string regex escapes
         // must remain single so NSRegularExpression receives word/whitespace tokens.
-        let viewPattern = #\"(?m)^[ \t]*(?:(?:public|private|fileprivate|internal|final|open)[ \t]+)*(?:struct|class)[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*:[^{\n]*\bView\b[^{\n]*\{\"#
-        let bodyPattern = #\"\bvar[ \t]+body[ \t]*:[ \t]*some[ \t]+View[ \t]*\{\"#
+        let viewPattern = #"(?m)^[ \t]*(?:(?:public|private|fileprivate|internal|final|open)[ \t]+)*(?:struct|class)[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*:[^{\n]*\bView\b[^{\n]*\{"#
+        let bodyPattern = #"\bvar[ \t]+body[ \t]*:[ \t]*some[ \t]+View[ \t]*\{"#
         let expression = try NSRegularExpression(pattern: viewPattern)
         let bodyExpression = try NSRegularExpression(pattern: bodyPattern)
         var screens: [SwiftUIPreviewScreen] = []
