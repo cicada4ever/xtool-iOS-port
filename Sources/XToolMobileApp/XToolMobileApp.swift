@@ -750,11 +750,11 @@ extension IPABuilderView {
     private func buildProjectIPA() async {
         do {
             try await MobileBackgroundExecution.shared.perform(
-            title: "Building IPA",
-            subtitle: selectedProjectRecord?.name ?? "XTool",
-            onExpiration: {
-                projectBuildProgress?.cancel()
-            }
+                title: "Building IPA",
+                subtitle: selectedProjectRecord?.name ?? "XTool",
+                onExpiration: {
+                    projectBuildProgress?.cancel()
+                }
             ) {
                 await buildProjectIPAWork()
             }
