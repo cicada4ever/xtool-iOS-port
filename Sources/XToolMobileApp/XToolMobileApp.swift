@@ -545,6 +545,7 @@ private struct IPABuilderView: View {
             guard let url = try result.get().first else { return }
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            try MobileProject(root: url).validate()
             let record = try MobileProjectLibraryStore.create(from: url, draft: draft)
             registerProject(record)
             pendingProjectDraft = nil
@@ -594,10 +595,22 @@ private struct IPABuilderView: View {
         versionMinor = 0
         versionPatch = 0
         latestIPA = nil
+        let primaryIconDirectory = MobileProjectLibraryStore.iconDirectory(for: record, slot: .primary)
         appIconAssets = AppIconSelection.restore(
-            from: MobileProjectLibraryStore.iconDirectory(for: record, slot: .primary),
+            from: primaryIconDirectory,
             prefix: MobileProjectIconSlot.primary.prefix
         )?.assets
+        if appIconAssets == nil,
+           let iconPath = record.primaryIconPath,
+           let data = try? Data(contentsOf: URL(fileURLWithPath: iconPath)),
+           let prepared = try? AppIconSelection.prepare(
+               data: data,
+               in: primaryIconDirectory,
+               prefix: MobileProjectIconSlot.primary.prefix
+           ) {
+            appIconAssets = prepared.assets
+            updateProjectIcon(primaryIconDirectory.appendingPathComponent("Source.png").path, slot: .primary)
+        }
         darkAppIconAssets = AppIconSelection.restore(
             from: MobileProjectLibraryStore.iconDirectory(for: record, slot: .dark),
             prefix: MobileProjectIconSlot.dark.prefix
@@ -621,7 +634,7 @@ private struct IPABuilderView: View {
         if hasBuildManifest {
             appendLog("XTool project configuration found.")
         } else {
-            prepareProjectManifest(in: record.sourceRoot)
+            prepareProjectManifest(in: record.sourceRoot, appName: record.name)
         }
         recoverPreviousBuildLog()
     }
@@ -654,14 +667,14 @@ private struct IPABuilderView: View {
         showingGitHubAccount = true
     }
 
-    private func prepareProjectManifest(in root: URL) {
+    private func prepareProjectManifest(in root: URL, appName projectName: String? = nil) {
         isPreparingManifest = true
         manifestSetupReason = ""
 
         Task {
             do {
                 let generatedURL = try await Task.detached(priority: .utility) {
-                    try MobileAppManifestGenerator.createIfMissing(in: root)
+                    try MobileAppManifestGenerator.createIfMissing(in: root, appName: projectName)
                 }.value
 
                 if let generatedURL {
