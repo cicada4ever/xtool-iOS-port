@@ -1,0 +1,601 @@
+import Foundation
+import SwiftUI
+import UIKit
+
+struct SwiftUIPreviewScreen: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let filePath: String
+    let bodySource: String
+}
+
+struct SwiftUIPreviewNode: Identifiable, Hashable {
+    let id: String
+    let kind: String
+    let title: String
+    let symbol: String
+    let spacing: Double
+    var children: [SwiftUIPreviewNode]
+}
+
+enum SwiftUISourcePreview {
+    private static let ignoredDirectories: Set<String> = [
+        ".git", ".build", ".swiftpm", ".xtool", "build", "dist",
+        "deriveddata", "pods", "carthage", "node_modules", "tests", "uitests"
+    ]
+
+    static func discoverScreens(in root: URL) throws -> [SwiftUIPreviewScreen] {
+        guard let enumerator = FileManager.default.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey],
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+        ) else {
+            throw MobileProjectBuildError.invalid("The project source folder could not be scanned.")
+        }
+
+        let viewPattern = #"(?m)^[ 	]*(?:public[ 	]+|private[ 	]+|final[ 	]+)*(?:struct|class)[ 	]+([A-Za-z_][A-Za-z0-9_]*)[ 	]*:[^{\n]*\bView\b"#
+        let bodyPattern = #"\bvar[ \t]+body[ \t]*:[ \t]*some[ \t]+View[ \t]*\{"#
+        let expression = try NSRegularExpression(pattern: viewPattern)
+        var screens: [SwiftUIPreviewScreen] = []
+
+        for case let file as URL in enumerator {
+            let values = try? file.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey])
+            if values?.isDirectory == true {
+                if ignoredDirectories.contains(file.lastPathComponent.lowercased()) {
+                    enumerator.skipDescendants()
+                }
+                continue
+            }
+            guard values?.isRegularFile == true,
+                  file.pathExtension == "swift",
+                  file.lastPathComponent != "Package.swift",
+                  let data = try? Data(contentsOf: file, options: .mappedIfSafe),
+                  data.count <= 4_000_000,
+                  let source = String(data: data, encoding: .utf8) else {
+                continue
+            }
+
+            let range = NSRange(source.startIndex..., in: source)
+            for match in expression.matches(in: source, range: range) {
+                guard match.numberOfRanges > 1,
+                      let nameRange = Range(match.range(at: 1), in: source),
+                      let declarationRange = Range(match.range, in: source),
+                      let bodyMatch = try? NSRegularExpression(pattern: bodyPattern)
+                        .firstMatch(
+                            in: source,
+                            range: NSRange(location: declarationRange.upperBound.utf16Offset(in: source), length: source.utf16.count - declarationRange.upperBound.utf16Offset(in: source)
+                        ),
+                      let bodyRange = Range(bodyMatch.range, in: source) else {
+                    continue
+                }
+
+                let bodyOpen = source.index(before: bodyRange.upperBound)
+                guard let bodyClose = matchingBrace(in: source, openingAt: bodyOpen) else { continue }
+                let bodySource = String(source[source.index(after: bodyOpen)..<bodyClose])
+                let name = String(source[nameRange])
+                let relative = String(file.path.dropFirst(root.path.count + 1))
+                screens.append(
+                    SwiftUIPreviewScreen(
+                        id: relative + "#" + name,
+                        title: name,
+                        filePath: relative,
+                        bodySource: bodySource
+                    )
+                )
+            }
+        }
+
+        return screens.sorted {
+            if $0.title == "ContentView" { return true }
+            if $1.title == "ContentView" { return false }
+            return $0.title.localizedStandardCompare($1.title) == .orderedAscending
+        }
+    }
+
+    static func parse(_ source: String) -> SwiftUIPreviewNode {
+        let lines = source.components(separatedBy: .newlines)
+        let containerKinds: Set<String> = [
+            "VStack", "HStack", "ZStack", "LazyVStack", "LazyHStack",
+            "ScrollView", "List", "Form", "Section", "Group", "NavigationStack",
+            "NavigationView", "NavigationSplitView", "TabView", "Grid",
+            "LazyVGrid", "LazyHGrid", "Menu", "DisclosureGroup", "GeometryReader",
+            "ForEach", "Button"
+        ]
+        let leafKinds: Set<String> = [
+            "Text", "Image", "Label", "TextField", "SecureField", "TextEditor",
+            "Toggle", "Slider", "Stepper", "DatePicker", "ColorPicker",
+            "ProgressView", "Spacer", "Divider", "Rectangle", "RoundedRectangle",
+            "Circle", "Capsule", "Ellipse", "Color", "Link", "NavigationLink"
+        ]
+
+        var roots: [SwiftUIPreviewNode] = []
+        var stack: [(indent: Int, node: SwiftUIPreviewNode)] = []
+        var serial = 0
+
+        func append(_ node: SwiftUIPreviewNode) {
+            if stack.isEmpty {
+                roots.append(node)
+            } else {
+                let index = stack.count - 1
+                stack[index].node.children.append(node)
+            }
+        }
+
+        for rawLine in lines {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("//") || line.hasPrefix(".") ||
+                line.hasPrefix("@") || line == "}" || line.hasPrefix("else") ||
+                line.hasPrefix("if ") || line.hasPrefix("switch ") || line.hasPrefix("case ") {
+                continue
+            }
+            let indent = rawLine.prefix(while: { $0 == " " || $0 == "\t" }).count
+            while let last = stack.last, indent <= last.indent {
+                stack.removeLast()
+            }
+
+            guard let kind = firstViewKind(in: line, kinds: containerKinds.union(leafKinds)) else {
+                continue
+            }
+            let title = firstStringLiteral(in: line) ?? fallbackTitle(kind)
+            let symbol = argument(after: "systemImage:", in: line) ?? ""
+            let spacing = number(after: "spacing:", in: line) ?? 12
+            serial += 1
+            let node = SwiftUIPreviewNode(
+                id: "preview-node-\(serial)",
+                kind: kind,
+                title: title,
+                symbol: symbol,
+                spacing: spacing,
+                children: []
+            )
+            append(node)
+
+            let opensClosure = line.contains("{")
+            let isContainer = containerKinds.contains(kind)
+            if opensClosure && isContainer {
+                stack.append((indent, node))
+            }
+        }
+
+        if roots.isEmpty {
+            return SwiftUIPreviewNode(
+                id: "preview-empty",
+                kind: "Empty",
+                title: "No recognizable SwiftUI views were found in this body.",
+                symbol: "rectangle.dashed",
+                spacing: 8,
+                children: []
+            )
+        }
+        return SwiftUIPreviewNode(
+            id: "preview-root",
+            kind: "VStack",
+            title: "",
+            symbol: "",
+            spacing: 12,
+            children: roots
+        )
+    }
+
+    private static func matchingBrace(in source: String, openingAt opening: String.Index) -> String.Index? {
+        var depth = 0
+        var inString = false
+        var escaped = false
+        var index = opening
+        while index < source.endIndex {
+            let character = source[index]
+            if inString {
+                if escaped {
+                    escaped = false
+                } else if character == "\\" {
+                    escaped = true
+                } else if character == "\"" {
+                    inString = false
+                }
+            } else {
+                if character == "\"" {
+                    inString = true
+                } else if character == "{" {
+                    depth += 1
+                } else if character == "}" {
+                    depth -= 1
+                    if depth == 0 { return index }
+                }
+            }
+            source.formIndex(after: &index)
+        }
+        return nil
+    }
+
+    private static func firstViewKind(in line: String, kinds: Set<String>) -> String? {
+        for kind in kinds.sorted(by: { $0.count > $1.count }) {
+            let pattern = #"\b"# + NSRegularExpression.escapedPattern(for: kind) + #"[ \t]*(?:\(|\{|$)"#
+            if line.range(of: pattern, options: .regularExpression) != nil {
+                return kind
+            }
+        }
+        return nil
+    }
+
+    private static func firstStringLiteral(in line: String) -> String? {
+        let pattern = #""((?:\\.|[^"\\])*)""#
+        guard let expression = try? NSRegularExpression(pattern: pattern),
+              let match = expression.firstMatch(
+                in: line,
+                range: NSRange(line.startIndex..., in: line)
+              ),
+              match.numberOfRanges > 1,
+              let range = Range(match.range(at: 1), in: line) else {
+            return nil
+        }
+        return String(line[range])
+            .replacingOccurrences(of: "\\n", with: " ")
+            .replacingOccurrences(of: "\\\"", with: "\"")
+    }
+
+    private static func argument(after key: String, in line: String) -> String? {
+        guard let range = line.range(of: key) else { return nil }
+        return firstStringLiteral(in: String(line[range.upperBound...]))
+    }
+
+    private static func number(after key: String, in line: String) -> Double? {
+        guard let range = line.range(of: key) else { return nil }
+        let suffix = line[range.upperBound...]
+        let value = suffix.prefix { $0.isNumber || $0 == "." || $0 == "-" }
+        return Double(value)
+    }
+
+    private static func fallbackTitle(_ kind: String) -> String {
+        switch kind {
+        case "Spacer", "Divider", "ProgressView", "Rectangle", "RoundedRectangle", "Circle", "Capsule", "Ellipse":
+            return ""
+        default:
+            return kind
+        }
+    }
+}
+
+private enum PreviewDeviceLayout: String, CaseIterable, Identifiable {
+    case phonePortrait
+    case phoneLandscape
+    case ipad
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .phonePortrait: "iPhone Portrait"
+        case .phoneLandscape: "iPhone Landscape"
+        case .ipad: "iPad"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .phonePortrait: "iphone"
+        case .phoneLandscape: "iphone.gen3.landscape"
+        case .ipad: "ipad"
+        }
+    }
+
+    var aspectRatio: CGFloat {
+        switch self {
+        case .phonePortrait: 0.46
+        case .phoneLandscape: 2.16
+        case .ipad: 0.72
+        }
+    }
+}
+
+struct SwiftUISourcePreviewView: View {
+    let projectRoot: URL?
+
+    @State private var screens: [SwiftUIPreviewScreen] = []
+    @State private var selectedScreenID = ""
+    @State private var deviceLayout: PreviewDeviceLayout = .phonePortrait
+    @State private var appearance = "system"
+    @State private var errorMessage = ""
+    @State private var isScanning = false
+
+    private var selectedScreen: SwiftUIPreviewScreen? {
+        screens.first(where: { $0.id == selectedScreenID }) ?? screens.first
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Live UI preview")
+                        .font(.headline)
+                    Text("Source-rendered · no IPA build")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Menu {
+                    ForEach(PreviewDeviceLayout.allCases) { layout in
+                        Button {
+                            deviceLayout = layout
+                        } label: {
+                            if deviceLayout == layout {
+                                Label(layout.title, systemImage: "checkmark")
+                            } else {
+                                Label(layout.title, systemImage: layout.symbol)
+                            }
+                        }
+                    }
+                } label: {
+                    Label(deviceLayout.title, systemImage: deviceLayout.symbol)
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(.thinMaterial, in: Capsule())
+                }
+            }
+
+            if screens.count > 1 {
+                Picker("Screen", selection: $selectedScreenID) {
+                    ForEach(screens) { screen in
+                        Text(screen.title).tag(screen.id)
+                    }
+                }
+                .pickerStyle(.menu)
+            }
+
+            if isScanning {
+                ProgressView("Discovering SwiftUI screens…")
+                    .frame(maxWidth: .infinity, minHeight: 180)
+            } else if let selectedScreen {
+                PreviewDeviceFrame(
+                    screen: selectedScreen,
+                    deviceLayout: deviceLayout,
+                    appearance: appearance
+                )
+                .frame(height: deviceLayout == .phoneLandscape ? 290 : 430)
+            } else {
+                ContentUnavailableView(
+                    "No SwiftUI screens found",
+                    systemImage: "rectangle.dashed",
+                    description: Text(errorMessage.isEmpty
+                        ? "This project has no recognizable View body yet. Open Project Configuration to inspect its Swift sources."
+                        : errorMessage)
+                )
+                .frame(maxWidth: .infinity, minHeight: 220)
+            }
+
+            HStack(spacing: 8) {
+                Image(systemName: "info.circle")
+                    .foregroundStyle(.secondary)
+                Text("This preview renders SwiftUI structure and common controls from source. It does not execute app state, navigation actions, or custom business logic.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .task(id: projectRoot?.path) {
+            await scan()
+        }
+    }
+
+    private func scan() async {
+        guard let projectRoot else {
+            screens = []
+            selectedScreenID = ""
+            return
+        }
+        isScanning = true
+        defer { isScanning = false }
+        do {
+            let discovered = try await Task.detached(priority: .utility) {
+                try SwiftUISourcePreview.discoverScreens(in: projectRoot)
+            }.value
+            screens = discovered
+            if !discovered.contains(where: { $0.id == selectedScreenID }) {
+                selectedScreenID = discovered.first?.id ?? ""
+            }
+            errorMessage = ""
+        } catch {
+            screens = []
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+private struct PreviewDeviceFrame: View {
+    let screen: SwiftUIPreviewScreen
+    let deviceLayout: PreviewDeviceLayout
+    let appearance: String
+
+    private var node: SwiftUIPreviewNode {
+        SwiftUISourcePreview.parse(screen.bodySource)
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let availableWidth = geometry.size.width
+            let availableHeight = geometry.size.height
+            let width = min(availableWidth - 14, (availableHeight - 14) * deviceLayout.aspectRatio)
+            let height = width / deviceLayout.aspectRatio
+
+            VStack(spacing: 0) {
+                HStack {
+                    Text("9:41")
+                        .font(.system(size: 10, weight: .semibold))
+                    Spacer()
+                    Image(systemName: "wifi")
+                    Image(systemName: "battery.100")
+                }
+                .font(.system(size: 9))
+                .padding(.horizontal, 18)
+                .padding(.vertical, 8)
+
+                Divider()
+
+                ScrollView {
+                    StaticSwiftUIView(node: node)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                .scrollIndicators(.hidden)
+
+                Capsule()
+                    .fill(Color.primary.opacity(0.7))
+                    .frame(width: 78, height: 4)
+                    .padding(.vertical, 7)
+            }
+            .frame(width: max(width, 240), height: max(height, 160))
+            .background(Color(uiColor: .systemBackground))
+            .clipShape(RoundedRectangle(cornerRadius: deviceLayout == .ipad ? 24 : 28, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: deviceLayout == .ipad ? 24 : 28, style: .continuous)
+                    .stroke(Color.primary.opacity(0.17), lineWidth: 1)
+            }
+            .shadow(color: .black.opacity(0.16), radius: 18, y: 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .environment(\.colorScheme, appearance == "dark" ? .dark : .light)
+        }
+    }
+}
+
+private struct StaticSwiftUIView: View {
+    let node: SwiftUIPreviewNode
+
+    var body: some View {
+        render(node)
+    }
+
+    @ViewBuilder
+    private func render(_ node: SwiftUIPreviewNode) -> some View {
+        switch node.kind {
+        case "VStack", "LazyVStack", "Form":
+            VStack(alignment: .leading, spacing: node.spacing) {
+                children(node)
+            }
+        case "HStack", "LazyHStack":
+            HStack(spacing: node.spacing) {
+                children(node)
+            }
+        case "ZStack":
+            ZStack {
+                children(node)
+            }
+        case "ScrollView", "List":
+            VStack(alignment: .leading, spacing: 8) {
+                children(node)
+            }
+        case "Section":
+            VStack(alignment: .leading, spacing: 7) {
+                if !node.title.isEmpty {
+                    Text(node.title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                children(node)
+            }
+            .padding(.vertical, 5)
+        case "NavigationStack", "NavigationView", "NavigationSplitView", "Group", "GeometryReader", "Grid", "LazyVGrid", "LazyHGrid", "ForEach":
+            VStack(alignment: .leading, spacing: 10) {
+                children(node)
+            }
+        case "TabView":
+            VStack(alignment: .leading, spacing: 10) {
+                children(node)
+                Divider()
+                HStack {
+                    ForEach(Array(node.children.enumerated()), id: \.offset) { index, child in
+                        VStack(spacing: 3) {
+                            Image(systemName: "circle")
+                            Text(child.title.isEmpty ? "Tab \(index + 1)" : child.title)
+                                .font(.caption2)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                .foregroundStyle(.secondary)
+            }
+        case "Text":
+            Text(node.title)
+                .font(.body)
+                .fixedSize(horizontal: false, vertical: true)
+        case "Image":
+            Image(systemName: node.symbol.isEmpty ? "photo" : node.symbol)
+                .font(.title2)
+                .foregroundStyle(.tint)
+        case "Label":
+            Label(node.title, systemImage: node.symbol.isEmpty ? "circle" : node.symbol)
+                .font(.body)
+        case "Button", "NavigationLink", "Link":
+            Button {} label: {
+                HStack(spacing: 7) {
+                    if !node.symbol.isEmpty { Image(systemName: node.symbol) }
+                    Text(node.title.isEmpty ? "Button" : node.title)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(true)
+        case "Menu":
+            Menu {
+                children(node)
+            } label: {
+                Label(node.title.isEmpty ? "Menu" : node.title, systemImage: node.symbol.isEmpty ? "ellipsis" : node.symbol)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+        case "Toggle":
+            Toggle(node.title.isEmpty ? "Toggle" : node.title, isOn: .constant(false))
+                .disabled(true)
+        case "TextField", "SecureField":
+            TextField(node.title.isEmpty ? "Text field" : node.title, text: .constant(""))
+                .textFieldStyle(.roundedBorder)
+                .disabled(true)
+        case "Slider":
+            Slider(value: .constant(0.45))
+                .disabled(true)
+        case "Stepper":
+            Stepper(node.title.isEmpty ? "Stepper" : node.title, value: .constant(1))
+                .disabled(true)
+        case "ProgressView":
+            ProgressView()
+        case "Spacer":
+            Spacer(minLength: 10)
+        case "Divider":
+            Divider()
+        case "Rectangle":
+            Rectangle().fill(Color.secondary.opacity(0.15)).frame(height: 32)
+        case "RoundedRectangle":
+            RoundedRectangle(cornerRadius: 12).fill(Color.secondary.opacity(0.15)).frame(height: 48)
+        case "Circle":
+            Circle().fill(Color.accentColor.opacity(0.18)).frame(width: 42, height: 42)
+        case "Capsule":
+            Capsule().fill(Color.accentColor.opacity(0.18)).frame(height: 24)
+        case "Ellipse":
+            Ellipse().fill(Color.accentColor.opacity(0.18)).frame(width: 58, height: 34)
+        case "Color":
+            RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.18)).frame(height: 32)
+        case "DisclosureGroup":
+            DisclosureGroup(node.title.isEmpty ? "Details" : node.title) {
+                children(node)
+            }
+        case "Empty":
+            Label(node.title, systemImage: node.symbol)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        default:
+            VStack(alignment: .leading, spacing: 8) {
+                Text(node.title.isEmpty ? node.kind : node.title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                children(node)
+            }
+            .padding(8)
+            .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
+
+    @ViewBuilder
+    private func children(_ node: SwiftUIPreviewNode) -> some View {
+        ForEach(node.children) { child in
+            StaticSwiftUIView(node: child)
+        }
+    }
+}
