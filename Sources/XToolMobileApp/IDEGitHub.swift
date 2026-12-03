@@ -528,6 +528,27 @@ final class IDEGitHubClient: ObservableObject {
         status = "Imported \(repository) · \(branch) · \(commitSHA.prefix(8))"
     }
 
+    func refreshSavedProject(repository: String, branch: String, root: URL) async throws {
+        guard !busy else {
+            throw MobileProjectBuildError.invalid("Another GitHub request is already running.")
+        }
+        busy = true
+        lastError = ""
+        downloadTotal = 0
+        downloadCompleted = 0
+        status = "Checking GitHub updates…"
+        defer { busy = false }
+
+        do {
+            try await synchronize(repository: repository, branch: branch, root: root)
+            status = "Project source refreshed."
+        } catch {
+            lastError = String(describing: error)
+            status = "Project refresh failed."
+            throw error
+        }
+    }
+
     func perform(
         repository: String,
         branch: String,
