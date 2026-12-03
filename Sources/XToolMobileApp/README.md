@@ -1,44 +1,94 @@
 # XTool Mobile
 
-XTool Mobile keeps IPA creation, project setup, and interface inspection in separate workspaces.
+XTool Mobile is a native iPhone workspace for keeping Swift app projects,
+customizing their appearance, inspecting SwiftUI source, and building unsigned
+IPAs.
 
-## Workspace flow
+## Workspace
 
-XTool Mobile is organized as four guided tabs:
+The app has three tabs:
 
-1. **Project** — import a repository from GitHub or choose a folder from Files.
-2. **Appearance** — set the app name, version, and custom icon.
-3. **Preview** — inspect the preview workspace and its appearance/orientation controls.
-4. **Build** — check the on-device environment, build the unsigned IPA, inspect logs, and export the result.
+- **Project** — a saved project library with grid and list layouts.
+- **Appearance** — source preview, app name, version, and optional icon variants.
+- **Build** — project configuration, build environment, log, artifacts, and history.
 
-The Appearance, Preview, and Build tabs remain gated until a project is selected. The project screen is always available so a user can import or change a project.
+The three-dot menu contains GitHub account setup and Settings. Settings controls
+system/light/dark appearance, project layout, cache cleanup, build storage, and
+application information.
 
-When a selected project does not contain `xtool-mobile.json`, XTool tries to generate it from one detected Swift app entry point. If the project is ambiguous or needs additional information, open **Complete project setup** and select the app entry point and build metadata. A generated manifest uses iOS 16.0 as its default deployment target and a `com.example` bundle identifier; replace that placeholder before distribution.
+The project library remembers each application's source, name, description,
+repository and branch, icon variants, and build history. Each build is saved in
+its own Builds/Build #n folder with a log, optional note, and exported artifacts.
+Opening a saved GitHub project refreshes it before the next build. Existing local
+changes are protected by the GitHub snapshot conflict checks; a conflict stops
+the refresh instead of silently overwriting local work.
 
-The automatic generator detects Swift files, a conventional `@main` app entry point, common Apple framework imports, and the project name. It writes a single executable target. This is a starter build graph, not an Xcode project importer. It does not resolve SwiftPM dependencies, run package plugins/macros, compile asset catalogs or storyboards, or infer complex multi-target projects. Those projects still need host preparation or manual configuration.
+## Creating projects
+
+Choose **New project**, enter an application name and optional description,
+select GitHub or Files, and optionally choose a project icon. The imported
+source is placed in the app's managed project library. GitHub imports are moved
+into the managed project source folder after the repository import completes.
+
+When a project has no xtool-mobile.json, XTool scans its Swift sources,
+detects a conventional @main app entry point, framework imports, and the
+project name, then writes a build manifest automatically. A simple SwiftUI
+source-only project with a recognizable root view such as ContentView can
+also receive a generated @main app wrapper.
+
+When several app entry points exist, XTool asks which app to build. Manual
+configuration accepts a real @main or main.swift entry point; an arbitrary
+utility file is not accepted as an app. The default deployment target is iOS
+16.0. Review the generated bundle identifier before distributing the app.
+
+This is a starter build graph, not a complete Xcode project importer. It does
+not yet resolve SwiftPM dependencies, execute package plugins or macros, compile
+asset catalogs/storyboards, or infer complex multi-target projects. Those
+projects need host preparation or more complete configuration.
+
+## Appearance and icons
+
+The Appearance tab shows discovered SwiftUI view bodies in a device frame.
+Use the device menu for iPhone portrait, iPhone landscape, or iPad layout, and
+the appearance menu for System, Light, or Dark.
+
+There are three optional icon slots: Default, Dark, and Tinted. Each slot is
+stored separately per project. The default PNGs become the primary app icon.
+Dark and Tinted PNGs are packaged as alternate icon choices. Automatic Home
+Screen switching based on appearance still requires compiled asset-catalog
+support; these alternates are not claimed to switch automatically.
+
+## Source preview limitations
+
+The built-in source preview is a lightweight UI renderer. It discovers common
+SwiftUI view declarations and renders a subset of containers, text, images,
+controls, menus, tabs, and shapes. It can show several view declarations from
+the same project without producing an IPA.
+
+It does not compile or execute the application's Swift code. Buttons and state
+are illustrative, custom view types are approximated, and app-specific logic,
+navigation destinations, data, and runtime behavior are not reproduced. Treat
+it as a visual source inspector, not as a running app.
+
+For a genuine native SwiftUI preview without packaging an IPA, see the separate
+Peek project: https://github.com/kimikr/peek . Peek compiles a preview dynamic
+library on a paired Linux host and loads it in a dedicated iPhone host app.
+This avoids the IPA packaging/install loop but still compiles the changed code.
+It requires an iOS 17+ host app, a paired Linux machine with the Darwin Swift SDK,
+and a matching signing certificate. It is not currently integrated into XTool.
 
 ## GitHub
 
-The GitHub workspace uses a compact repository picker with account management in a separate sheet. Public repositories can be imported without connecting an account. Private repositories and account repository lists use a fine-grained personal access token stored in the iOS Keychain.
+Public repositories can be imported without connecting an account. Private
+repositories and account repository lists use a fine-grained GitHub token stored
+in the iOS Keychain. Saved GitHub projects retain their repository and branch and
+are refreshed before each new build.
 
-## Preview
+## Builds
 
-The **Preview** tab is a separate canvas workspace. It includes compact controls
-for System/Light/Dark appearance, portrait/landscape viewport layout, and
-full-screen presentation.
+Builds are unsigned. The Build tab shows the combined project/build environment
+status, a larger AMOLED log with colored diagnostics and automatic scrolling,
+build history, and export controls. The Build IPA action is at the bottom of the
+Build screen content rather than pinned over the interface.
 
-The canvas UI is integrated, but a SwiftUI rendering runtime is not connected yet.
-The current compiler engine does not expose the Xcode preview runtime, SourceKit,
-REPL, or JIT support needed to execute arbitrary project views in-process. The
-separate preview backend is documented in docs/preview-canvas.md.
-
-Preview does not invoke the IPA builder, link an app, or package an IPA.
-
-## App icons
-
-Choose an image from Photos or Files. The builder previews the selection and keeps it saved on the device between launches. Reset returns to the project's existing icon.
-
-The selected PNG files and matching CFBundleIcons / CFBundlePrimaryIcon
-entries are embedded in the generated app bundle.
-
-All generated IPAs are unsigned. Signing and installation remain a separate step.
+Signing and installation remain separate from this build pipeline.
