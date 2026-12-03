@@ -15,6 +15,7 @@ final class MobileBackgroundExecution {
     private var activeTask: BGContinuedProcessingTask?
     private var activeWorker: Task<Void, Never>?
     private var registered = false
+    private var isPerforming = false
 
     private var taskIdentifierPrefix: String {
         let bundleIdentifier = Bundle.main.bundleIdentifier ?? "sh.xtool.mobile"
@@ -52,6 +53,12 @@ final class MobileBackgroundExecution {
         onExpiration: @escaping @MainActor () -> Void = {},
         operation: @escaping @MainActor () async throws -> Void
     ) async throws {
+        guard !isPerforming else {
+            throw MobileBackgroundExecutionError.operationAlreadyRunning
+        }
+        isPerforming = true
+        defer { isPerforming = false }
+
         if #available(iOS 26.0, *), registered {
             do {
                 try await performContinued(
@@ -210,6 +217,7 @@ private final class MobileBackgroundOperationHandle {
 
 private enum MobileBackgroundExecutionError: Error {
     case continuedTaskUnavailable
+    case operationAlreadyRunning
 }
 
 @MainActor
