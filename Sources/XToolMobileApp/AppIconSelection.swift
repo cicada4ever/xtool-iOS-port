@@ -19,7 +19,7 @@ enum AppIconSelection {
         IconSpecification(filename: "XToolCustomIcon1024.png", pixels: 1024),
     ]
 
-    static func prepare(data: Data, in directory: URL, prefix: String = \"\") throws -> (preview: UIImage, assets: MobileAppIconAssets) {
+    static func prepare(data: Data, in directory: URL, prefix: String = "") throws -> (preview: UIImage, assets: MobileAppIconAssets) {
         guard data.count <= 25 * 1024 * 1024 else {
             throw AppIconSelectionError.imageTooLarge
         }
@@ -49,7 +49,7 @@ enum AppIconSelection {
     }
 
 
-    static func restore(from directory: URL, prefix: String = \"\") -> (preview: UIImage, assets: MobileAppIconAssets)? {
+    static func restore(from directory: URL, prefix: String = "") -> (preview: UIImage, assets: MobileAppIconAssets)? {
         let sourceURL = directory.appendingPathComponent("Source.png")
         guard let preview = UIImage(contentsOfFile: sourceURL.path),
               specifications.allSatisfy({
