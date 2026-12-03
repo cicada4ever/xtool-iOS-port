@@ -346,7 +346,8 @@ struct ProjectLibraryHomeView: View {
         .buttonStyle(.plain)
         .contextMenu {
             Button(role: .destructive) {
-                onDelete(project)
+                projectToDelete = project
+                showingDeleteConfirmation = true
             } label: {
                 Label("Delete project", systemImage: "trash")
             }
