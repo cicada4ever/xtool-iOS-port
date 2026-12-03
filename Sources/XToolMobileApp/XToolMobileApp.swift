@@ -307,31 +307,6 @@ private struct IPABuilderView: View {
         Form {
             projectAndBuildEnvironmentSection
 
-            if !hasBuildManifest {
-                Section("Project configuration") {
-                    Label(
-                        isPreparingManifest ? "Preparing project configuration…" : "Configuration needs attention",
-                        systemImage: "exclamationmark.triangle.fill"
-                    )
-                    .foregroundStyle(.orange)
-
-                    if !manifestSetupReason.isEmpty {
-                        Text(manifestSetupReason)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Button {
-                        if let root = selectedProject?.root {
-                            presentManifestSetup(for: root)
-                        }
-                    } label: {
-                        Label("Review project setup", systemImage: "slider.horizontal.3")
-                    }
-                    .disabled(isPreparingManifest || selectedProject == nil)
-                }
-            }
-
             BuildLogSection(
                 lines: $logLines,
                 hasPreviousReport: previousBuildLog != nil,
@@ -406,15 +381,39 @@ private struct IPABuilderView: View {
                             .foregroundStyle(.orange)
                     }
                 }
+                if isPreparingManifest {
+                    Label("Preparing project configuration…", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else if hasBuildManifest {
+                    Label("XTool configuration ready", systemImage: "checkmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.green)
+                } else {
+                    Label("Project configuration needs attention", systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                    if !manifestSetupReason.isEmpty {
+                        Text(manifestSetupReason)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
                 Button {
                     if let root = selectedProject?.root {
                         presentManifestSetup(for: root)
                     }
                 } label: {
-                    Label("Project configuration", systemImage: "doc.badge.gearshape")
-                        .font(.footnote)
+                    Label(
+                        hasBuildManifest ? "Edit project configuration" : "Complete project setup",
+                        systemImage: "doc.badge.gearshape"
+                    )
+                    .font(.footnote)
                 }
                 .disabled(isPreparingManifest)
+
             }
 
             HStack(spacing: 12) {
