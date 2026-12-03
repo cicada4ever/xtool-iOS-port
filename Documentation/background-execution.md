@@ -9,8 +9,9 @@ operations. Both are routed through `MobileBackgroundExecution`.
 
 XTool registers a wildcard task identifier under its bundle identifier and
 submits a `BGContinuedProcessingTaskRequest` with the `.fail` submission
-strategy. The operation starts from the foreground user action and can continue
-when the app is backgrounded. The system displays the operation in a Live
+strategy. The packaged app declares the `processing` background mode and the
+permitted wildcard task identifier. The operation starts from the foreground
+user action and can continue when the app is backgrounded. The system displays the operation in a Live
 Activity; XTool updates the task's progress and subtitle as files are imported
 or build stages complete.
 
