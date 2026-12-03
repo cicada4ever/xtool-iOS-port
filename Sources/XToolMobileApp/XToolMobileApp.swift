@@ -42,7 +42,6 @@ private struct IPABuilderView: View {
     @State private var manifestSetupRoute: ManifestSetupRoute?
     @State private var isPreparingManifest = false
     @State private var manifestSetupReason = ""
-    @State private var isLogExpanded = false
     @State private var showingPreviousBuild = false
     @State private var isBuildingProject = false
     @State private var projectBuildProgress: MobileBuildProgress?
@@ -268,7 +267,7 @@ private struct IPABuilderView: View {
 
     @ToolbarContentBuilder
     private var workspaceToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
+        ToolbarItem(placement: .navigationBarTrailing) {
             Menu {
                 Button {
                     showingGitHubAccount = true
