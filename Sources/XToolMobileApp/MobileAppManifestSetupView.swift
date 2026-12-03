@@ -99,21 +99,9 @@ struct MobileAppManifestSetupView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
-                        Text(
-                            "No app entry point was detected. XTool will generate an app wrapper " +
-                            "when it finds a root SwiftUI View. If the app uses a custom launch flow, " +
-                            "select a Swift file containing @main or main.swift."
-                        )
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        if !manualEntryPointIsValid {
-                            Label(
-                                "The selected source file is not a recognized launch entry point.",
-                                systemImage: "exclamationmark.triangle.fill"
-                            )
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                        }
+                        Text("No Swift source files were found. Add your app source files and reopen project setup.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
 
                     TextField("App target name", text: $targetName)
@@ -247,7 +235,7 @@ struct MobileAppManifestSetupView: View {
             return
         }
         manualEntryPointIsValid = source.range(
-            of: #"(?m)^\\s*@(?:main|UIApplicationMain)\\b"#,
+            of: #"(?m)^\s*@(?:main|UIApplicationMain)\b"#,
             options: .regularExpression
         ) != nil
     }
