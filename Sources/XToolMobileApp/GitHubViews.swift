@@ -24,26 +24,14 @@ private struct GitHubProminentGlassButtonModifier: ViewModifier {
 }
 
 private struct GitHubGlassCardModifier: ViewModifier {
-    var cornerRadius: CGFloat = 20
+    var cornerRadius: CGFloat = 16
 
-    @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(
-                .regular,
+        content
+            .background(
+                Color(uiColor: .secondarySystemGroupedBackground),
                 in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             )
-        } else {
-            content
-                .background(
-                    .regularMaterial,
-                    in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .stroke(Color.primary.opacity(0.06), lineWidth: 1)
-                }
-        }
     }
 }
 
