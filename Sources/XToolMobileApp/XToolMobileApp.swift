@@ -30,10 +30,16 @@ private struct ProminentGlassButtonModifier: ViewModifier {
 }
 
 private struct IPABuilderView: View {
-    @State private var project: MobileProject?
     @State private var selectedTab: WorkspaceTab = .project
-    @State private var projectSourceIsGitHub = true
-    @State private var projectScopeURL: URL?
+    @State private var savedProjects: [SavedMobileProject] = []
+    @State private var selectedProjectID: UUID?
+    @State private var pendingProjectDraft: ProjectCreationDraft?
+    @State private var showingProjectCreation = false
+    @State private var showingSettings = false
+    @State private var showingGitHubAccount = false
+    @State private var showingBuildHistory = false
+    @State private var openAccountAfterSettings = false
+    @AppStorage("xtool.interface.appearance") private var interfaceAppearance = "system"
     @State private var toolchain: PreparedToolchain?
     @State private var compilerEngine: MobileCompilerEngine?
     @State private var compilerEngineStatus = "Checking compiler…"
@@ -59,11 +65,13 @@ private struct IPABuilderView: View {
     @State private var totalSteps = 1
 
     @State private var appIconAssets: MobileAppIconAssets?
+    @State private var darkAppIconAssets: MobileAppIconAssets?
+    @State private var tintedAppIconAssets: MobileAppIconAssets?
 
-    @AppStorage("xtool.ipa.appName") private var appName = ""
-    @AppStorage("xtool.ipa.versionMajor") private var versionMajor = 0
-    @AppStorage("xtool.ipa.versionMinor") private var versionMinor = 0
-    @AppStorage("xtool.ipa.versionPatch") private var versionPatch = 0
+    @State private var appName = ""
+    @State private var versionMajor = 1
+    @State private var versionMinor = 0
+    @State private var versionPatch = 0
     @State private var showingVersionPicker = false
     @State private var draftVersionMajor = 0
     @State private var draftVersionMinor = 0
@@ -71,8 +79,12 @@ private struct IPABuilderView: View {
 
     @StateObject private var githubClient = IDEGitHubClient()
 
+    private var selectedProjectRecord: SavedMobileProject? {
+        savedProjects.first(where: { $0.id == selectedProjectID })
+    }
+
     private var selectedProject: MobileProject? {
-        project ?? githubClient.importedProjectURL.map { MobileProject(root: $0) }
+        selectedProjectRecord.map { MobileProject(root: $0.sourceRoot) }
     }
 
     private var hasBuildManifest: Bool {
@@ -121,7 +133,13 @@ private struct IPABuilderView: View {
             selection: $selectedTab,
             project: {
                 NavigationStack {
-                    projectWorkspace
+                    ProjectLibraryHomeView(
+                        projects: savedProjects,
+                        onCreate: { showingProjectCreation = true },
+                        onOpen: openProject,
+                        onDelete: deleteProject
+                    )
+                    .toolbar { workspaceToolbar }
                 }
             },
             appearance: {
@@ -129,16 +147,7 @@ private struct IPABuilderView: View {
                     gatedWorkspace(title: "Appearance") {
                         appearanceWorkspace
                     }
-                }
-            },
-            preview: {
-                NavigationStack {
-                    gatedWorkspace(title: "Preview") {
-                        PreviewCanvasView {
-                            selectedTab = .build
-                        }
-                    }
-                    .toolbar(.hidden, for: .navigationBar)
+                    .toolbar { workspaceToolbar }
                 }
             },
             build: {
@@ -146,29 +155,65 @@ private struct IPABuilderView: View {
                     gatedWorkspace(title: "Build") {
                         buildWorkspace
                     }
+                    .toolbar { workspaceToolbar }
                 }
             }
         )
+        .preferredColorScheme(preferredColorScheme)
         .fileImporter(
             isPresented: $showingProjectImporter,
             allowedContentTypes: [.folder],
             allowsMultipleSelection: false
         ) { result in
-            importProject(result)
+            importProjectFromFiles(result)
+        }
+        .sheet(isPresented: $showingProjectCreation, onDismiss: beginPendingProjectImport) {
+            ProjectCreationView { draft in
+                pendingProjectDraft = draft
+            }
         }
         .sheet(isPresented: $showingGitHubImporter) {
             NavigationStack {
                 IDEGitHubView(
                     onOpen: { url in
-                        importProject(.success([url]))
+                        adoptGitHubProject(at: url)
                         showingGitHubImporter = false
                     },
                     client: githubClient
                 )
+                .navigationTitle("Choose Repository")
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { showingGitHubImporter = false }
                     }
+                }
+            }
+        }
+        .sheet(isPresented: $showingSettings, onDismiss: presentGitHubAccountIfNeeded) {
+            NavigationStack {
+                WorkspaceSettingsView(projects: savedProjects) {
+                    openAccountAfterSettings = true
+                    showingSettings = false
+                }
+            }
+        }
+        .sheet(isPresented: $showingGitHubAccount) {
+            NavigationStack {
+                IDEGitHubView(onOpen: { _ in }, client: githubClient)
+                    .navigationTitle("GitHub Account")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showingGitHubAccount = false }
+                        }
+                    }
+            }
+        }
+        .sheet(isPresented: $showingBuildHistory) {
+            if let selectedProjectRecord {
+                NavigationStack {
+                    BuildHistoryView(project: selectedProjectRecord)
                 }
             }
         }
@@ -200,19 +245,11 @@ private struct IPABuilderView: View {
                                 .padding()
                         }
                     } else {
-                        VStack(spacing: 10) {
-                            Image(systemName: "doc.text")
-                                .font(.largeTitle)
-                                .foregroundStyle(.secondary)
-                            Text("No previous build log")
-                                .font(.headline)
-                            Text("A previous build report will appear here after a build.")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding()
+                        ContentUnavailableView(
+                            "No previous build log",
+                            systemImage: "doc.text",
+                            description: Text("A previous build report will appear here after a build.")
+                        )
                     }
                 }
                 .navigationTitle("Previous Build")
@@ -230,110 +267,176 @@ private struct IPABuilderView: View {
             }
         }
         .onAppear {
+            loadProjects()
+            resetTransientAppearance()
             discoverCompilerEngineIfNeeded()
             discoverBundledRuntimeIfNeeded()
             recoverPreviousBuildLog()
         }
     }
 
-    private var projectWorkspace: some View {
-        Form {
-            Section {
-                Label("STEP 1 OF 4", systemImage: "1.circle.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tint)
-                Text("Choose the source project you want to work on.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
-            projectSection
-
-            if selectedProject != nil {
-                Section {
-                    Button {
-                        selectedTab = .appearance
-                    } label: {
-                        Label("Continue to Appearance", systemImage: "arrow.right")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .disabled(isPreparingManifest || isBuildingProject)
-                }
-            }
+    private var preferredColorScheme: ColorScheme? {
+        switch interfaceAppearance {
+        case "dark": .dark
+        case "light": .light
+        default: nil
         }
-        .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Project")
-        .navigationBarTitleDisplayMode(.large)
+    }
+
+    @ToolbarContentBuilder
+    private var workspaceToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                Button {
+                    showingGitHubAccount = true
+                } label: {
+                    Label("GitHub account", systemImage: "person.crop.circle")
+                }
+                Button {
+                    showingSettings = true
+                } label: {
+                    Label("Settings", systemImage: "gearshape")
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.title3)
+            }
+            .accessibilityLabel("Settings and account")
+        }
     }
 
     private var appearanceWorkspace: some View {
         Form {
             Section {
-                Label("STEP 2 OF 4", systemImage: "2.circle.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tint)
-                Text("Customize the name, version, and app icon before building.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                SwiftUISourcePreviewView(projectRoot: selectedProject?.root)
+                    .frame(minHeight: 420)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4))
             }
 
             appDetailsSection
             appIconSection
-
-            Section {
-                Button {
-                    selectedTab = .preview
-                } label: {
-                    Label("Continue to Preview", systemImage: "arrow.right")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .disabled(isBuildingProject)
-            }
         }
         .scrollDismissesKeyboard(.interactively)
+        .navigationTitle("Appearance")
+        .navigationBarTitleDisplayMode(.large)
     }
 
     private var buildWorkspace: some View {
         Form {
-            Section {
-                Label("STEP 4 OF 4", systemImage: "4.circle.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tint)
-                Text("Check the build environment, then create your unsigned IPA.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
-            buildEnvironmentSection
+            projectAndBuildEnvironmentSection
 
             if !hasBuildManifest {
-                Section {
+                Section("Project configuration") {
                     Label(
-                        "Project setup is required before building.",
+                        isPreparingManifest ? "Preparing project configuration…" : "Configuration needs attention",
                         systemImage: "exclamationmark.triangle.fill"
                     )
                     .foregroundStyle(.orange)
+
+                    if !manifestSetupReason.isEmpty {
+                        Text(manifestSetupReason)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
 
                     Button {
                         if let root = selectedProject?.root {
                             presentManifestSetup(for: root)
                         }
                     } label: {
-                        Label("Complete project setup", systemImage: "slider.horizontal.3")
+                        Label("Review project setup", systemImage: "slider.horizontal.3")
                     }
                     .disabled(isPreparingManifest || selectedProject == nil)
                 }
             }
 
+            buildLogSection
+
             if latestIPA != nil {
                 outputSection
             }
 
-            buildLogSection
+            if selectedProjectRecord != nil {
+                Section("Build history") {
+                    Button {
+                        showingBuildHistory = true
+                    } label: {
+                        Label("View all builds and artifacts", systemImage: "clock.arrow.circlepath")
+                    }
+                }
+            }
+
+            Section {
+                buildActionBar
+            }
         }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            buildActionBar
+        .navigationTitle("Build")
+        .navigationBarTitleDisplayMode(.large)
+    }
+
+    private var projectAndBuildEnvironmentSection: some View {
+        Section("Project & Build Environment") {
+            if let record = selectedProjectRecord {
+                HStack(spacing: 10) {
+                    if let iconPath = record.primaryIconPath,
+                       let image = UIImage(contentsOfFile: iconPath) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 38, height: 38)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    } else {
+                        Image(systemName: "app")
+                            .font(.title2)
+                            .foregroundStyle(.tint)
+                            .frame(width: 38, height: 38)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(record.name)
+                            .font(.subheadline.weight(.semibold))
+                        Text(record.source == .github ? (record.repository ?? "GitHub project") : "Files project")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if hasBuildManifest {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    } else {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                    }
+                }
+                Button {
+                    if let root = selectedProject?.root {
+                        presentManifestSetup(for: root)
+                    }
+                } label: {
+                    Label("Project configuration", systemImage: "doc.badge.gearshape")
+                        .font(.footnote)
+                }
+                .disabled(isPreparingManifest)
+            }
+
+            HStack(spacing: 12) {
+                if isPreparingBundledRuntime {
+                    ProgressView()
+                } else {
+                    Image(systemName: buildEnvironmentSymbol)
+                        .foregroundStyle(buildEnvironmentReady ? .green : .secondary)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(buildEnvironmentReady ? "Build environment ready" : "Build environment")
+                        .font(.subheadline.weight(.medium))
+                    Text(buildEnvironmentMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityElement(children: .combine)
         }
     }
 
