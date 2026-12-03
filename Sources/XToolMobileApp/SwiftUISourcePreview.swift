@@ -34,8 +34,6 @@ enum SwiftUISourcePreview {
             throw MobileProjectBuildError.invalid("The project source folder could not be scanned.")
         }
 
-        // Match concrete SwiftUI View type declarations. Keep regex escapes single in
-        // this raw string so NSRegularExpression receives real word/whitespace tokens.
         // Match concrete SwiftUI View type declarations. Raw-string regex escapes
         // must remain single so NSRegularExpression receives word/whitespace tokens.
         let viewPattern = #"(?m)^[ \t]*(?:(?:public|private|fileprivate|internal|final|open)[ \t]+)*(?:struct|class)[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*:[^{\n]*\bView\b[^{\n]*\{"#
@@ -92,10 +90,42 @@ enum SwiftUISourcePreview {
             }
         }
 
-        return screens.sorted {
+        // Keep the preview focused on complete, navigable screens rather than
+        // exposing every reusable row, card, section, or leaf component.
+        let screenCandidates = screens.filter(isScreenLevel)
+        let visibleScreens = screenCandidates.isEmpty ? screens : screenCandidates
+
+        return visibleScreens.sorted {
             if $0.title == "ContentView" { return true }
             if $1.title == "ContentView" { return false }
+            if $0.title.localizedCaseInsensitiveContains("home") &&
+                !$1.title.localizedCaseInsensitiveContains("home") { return true }
+            if $1.title.localizedCaseInsensitiveContains("home") &&
+                !$0.title.localizedCaseInsensitiveContains("home") { return false }
             return $0.title.localizedStandardCompare($1.title) == .orderedAscending
+        }
+    }
+
+    private static func isScreenLevel(_ screen: SwiftUIPreviewScreen) -> Bool {
+        let name = screen.title.lowercased()
+        let screenNameHints = [
+            "contentview", "rootview", "home", "screen", "settings",
+            "dashboard", "mainview", "tab"
+        ]
+        if screenNameHints.contains(where: name.contains) { return true }
+
+        let body = screen.bodySource
+        let navigationPatterns = [
+            #"\\bTabView\\b"#,
+            #"\\bNavigationStack\\b"#,
+            #"\\bNavigationSplitView\\b"#,
+            #"\\bNavigationLink\\b"#,
+            #"\\.navigationTitle\\s*\\("#,
+            #"\\.tabItem\\s*\\{"#,
+            #"\\bTab\\s*\\("#
+        ]
+        return navigationPatterns.contains { pattern in
+            body.range(of: pattern, options: .regularExpression) != nil
         }
     }
 
@@ -418,7 +448,7 @@ struct SwiftUISourcePreviewView: View {
                     deviceLayout: deviceLayout,
                     appearance: appearance
                 )
-                .frame(height: deviceLayout == .phoneLandscape ? 220 : 360)
+                .frame(height: deviceLayout == .phoneLandscape ? 300 : 520)
             } else {
                 VStack(spacing: 10) {
                     Image(systemName: "rectangle.dashed")
@@ -519,8 +549,13 @@ private struct PreviewDeviceFrame: View {
         GeometryReader { geometry in
             let availableWidth = geometry.size.width
             let availableHeight = geometry.size.height
-            let width = max(1, min(availableWidth - 24, (availableHeight - 24) * deviceLayout.aspectRatio))
-            let height = max(1, width / deviceLayout.aspectRatio)
+            // Fit the device to both available dimensions while preserving its
+            // physical aspect ratio; never stretch the simulated screen.
+            let width = max(
+                1,
+                min(availableWidth - 24, (availableHeight - 24) * deviceLayout.aspectRatio)
+            )
+            let height = width / deviceLayout.aspectRatio
 
             VStack(spacing: 0) {
                 HStack {
