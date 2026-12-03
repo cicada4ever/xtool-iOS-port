@@ -281,13 +281,25 @@ public enum MobileAppManifestGenerator {
         guard discovery.swiftSources.contains(configuration.entryPointPath) else {
             throw GenerationError.invalidEntryPoint(configuration.entryPointPath)
         }
-        let entryPoint = discovery.entryPoints.first(
-            where: { $0.path == configuration.entryPointPath }
-        ) ?? EntryPoint(
-            path: configuration.entryPointPath,
-            typeName: sanitizeName(configuration.targetName, fallback: "App"),
-            parseAsLibrary: URL(fileURLWithPath: configuration.entryPointPath).lastPathComponent != "main.swift"
-        )
+        let entryPoint: EntryPoint
+        if let detected = discovery.entryPoints.first(where: { $0.path == configuration.entryPointPath }) {
+            entryPoint = detected
+        } else {
+            let sourceURL = root.appendingPathComponent(configuration.entryPointPath)
+            let source = (try? String(contentsOf: sourceURL, encoding: .utf8)) ?? ""
+            let isMainFile = sourceURL.lastPathComponent == "main.swift"
+            guard isMainFile || containsAppEntryAnnotation(source) else {
+                throw GenerationError.noAppEntryPoint
+            }
+            let inferred = containsAppEntryAnnotation(source)
+                ? inferredTypeName(in: source, fallback: configuration.targetName)
+                : sanitizeName(configuration.targetName, fallback: "App")
+            entryPoint = EntryPoint(
+                path: configuration.entryPointPath,
+                typeName: inferred,
+                parseAsLibrary: !isMainFile
+            )
+        }
 
         let requestedAppName = configuration.appName.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanAppName = sanitizeName(requestedAppName, fallback: discovery.projectName)
@@ -362,7 +374,7 @@ public enum MobileAppManifestGenerator {
         in root: URL,
         discovery: Discovery
     ) throws -> String? {
-        let pattern = #"(?:struct|class)[ \\t]+([A-Za-z_][A-Za-z0-9_]*)[ \\t]*:[^\\n{]*\\bView\\b"#
+        let pattern = #"(?:struct|class)[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*:[^\n{]*\bView\b"#
         let expression = try NSRegularExpression(pattern: pattern)
         var candidates: [(name: String, path: String)] = []
 
