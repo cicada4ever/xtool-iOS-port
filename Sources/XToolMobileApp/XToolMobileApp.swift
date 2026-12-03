@@ -296,8 +296,8 @@ extension IPABuilderView {
         Form {
             Section {
                 SwiftUISourcePreviewView(projectRoot: selectedProject?.root)
-                    .frame(minHeight: 420)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4))
+                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                    .listRowBackground(Color.clear)
             }
 
             appDetailsSection
