@@ -486,20 +486,33 @@ public enum MobileProjectBuilder {
             }
 
             if let appIcon {
-                let availableIconFiles = Set(
-                    appIcon.files.map { URL(fileURLWithPath: $0.relativePath).lastPathComponent }
-                )
-                let uniqueIconNames = Set(appIcon.iconFileNames)
-                guard !appIcon.files.isEmpty,
-                      !appIcon.iconFileNames.isEmpty,
-                      uniqueIconNames.count == appIcon.iconFileNames.count,
-                      appIcon.iconFileNames.allSatisfy({
-                          !$0.isEmpty &&
-                          !$0.contains("/") &&
-                          $0.lowercased().hasSuffix(".png") &&
-                          availableIconFiles.contains($0)
-                      }) else {
-                    throw MobileProjectBuildError.invalid("The selected app icon assets are incomplete or invalid")
+                let variants: [(String, [MobileIPAFile], [String])] = [
+                    ("primary", appIcon.files, appIcon.iconFileNames),
+                    ("dark", appIcon.darkFiles, appIcon.darkIconFileNames),
+                    ("tinted", appIcon.tintedFiles, appIcon.tintedIconFileNames),
+                ]
+                var totalIconFiles = 0
+                for (label, variantFiles, filenames) in variants {
+                    guard variantFiles.isEmpty == filenames.isEmpty else {
+                        throw MobileProjectBuildError.invalid("The \\(label) icon assets are incomplete")
+                    }
+                    guard !filenames.isEmpty else { continue }
+                    let available = Set(
+                        variantFiles.map { URL(fileURLWithPath: $0.relativePath).lastPathComponent }
+                    )
+                    guard Set(filenames).count == filenames.count,
+                          filenames.allSatisfy({
+                              !$0.isEmpty &&
+                              !$0.contains("/") &&
+                              $0.lowercased().hasSuffix(".png") &&
+                              available.contains($0)
+                          }) else {
+                        throw MobileProjectBuildError.invalid("The \\(label) icon filenames are invalid")
+                    }
+                    totalIconFiles += variantFiles.count
+                }
+                guard totalIconFiles > 0 else {
+                    throw MobileProjectBuildError.invalid("No usable app icon variants were selected")
                 }
                 files.append(contentsOf: appIcon.files)
                 files.append(contentsOf: appIcon.darkFiles)
@@ -547,21 +560,21 @@ public enum MobileProjectBuilder {
             }
 
             if let appIcon {
-                // A project prepared by Xcode may carry a CFBundleIconName that
-                // points to an asset catalog. Custom PNGs are bundled directly,
-                // so make the explicit CFBundleIconFiles entries authoritative.
-                extraPlist.removeValue(forKey: "CFBundleIconName")
-                let primaryIcon: [String: Any] = [
-                    "CFBundleIconFiles": appIcon.iconFileNames,
-                    "UIPrerenderedIcon": false,
-                ]
-                extraPlist["CFBundleIcons"] = [
-                    "CFBundlePrimaryIcon": primaryIcon,
-                ]
-                extraPlist["CFBundleIcons~ipad"] = [
-                    "CFBundlePrimaryIcon": primaryIcon,
-                ]
-                extraPlist["CFBundleIconFiles"] = appIcon.iconFileNames
+                var bundleIcons = extraPlist["CFBundleIcons"] as? [String: Any] ?? [:]
+
+                if !appIcon.iconFileNames.isEmpty {
+                    // Custom primary PNGs replace an existing asset-catalog icon name.
+                    extraPlist.removeValue(forKey: "CFBundleIconName")
+                    let primaryIcon: [String: Any] = [
+                        "CFBundleIconFiles": appIcon.iconFileNames,
+                        "UIPrerenderedIcon": false,
+                    ]
+                    bundleIcons["CFBundlePrimaryIcon"] = primaryIcon
+                    extraPlist["CFBundleIcons~ipad"] = [
+                        "CFBundlePrimaryIcon": primaryIcon,
+                    ]
+                    extraPlist["CFBundleIconFiles"] = appIcon.iconFileNames
+                }
 
                 var alternateIcons: [String: Any] = [:]
                 if !appIcon.darkIconFileNames.isEmpty {
@@ -577,10 +590,9 @@ public enum MobileProjectBuilder {
                     ]
                 }
                 if !alternateIcons.isEmpty {
-                    var bundleIcons = extraPlist["CFBundleIcons"] as? [String: Any] ?? [:]
                     bundleIcons["CFBundleAlternateIcons"] = alternateIcons
-                    extraPlist["CFBundleIcons"] = bundleIcons
                 }
+                extraPlist["CFBundleIcons"] = bundleIcons
             }
 
             extraPlist["CFBundleDisplayName"] = displayName
