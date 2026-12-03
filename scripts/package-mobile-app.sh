@@ -121,6 +121,10 @@ cat > "$APP/Info.plist" <<EOF
     <string>0.3</string>
     <key>CFBundleVersion</key>
     <string>3</string>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>processing</string>
+    </array>
     <key>BGTaskSchedulerPermittedIdentifiers</key>
     <array>
         <string>${BUNDLE_ID}.continuedProcessingTask.*</string>
