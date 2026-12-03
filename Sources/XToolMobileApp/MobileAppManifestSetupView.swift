@@ -93,8 +93,8 @@ struct MobileAppManifestSetupView: View {
                             validateManualEntryPoint(selectedPath, discovery: discovery)
                         }
                         Text(
-                            "No entry point was detected automatically. Choose the Swift " +
-                            "file that contains your app's @main declaration."
+                            "No @main app was detected. Choose the Swift file containing " +
+                            "the root View to wrap in a generated app, or select @main/main.swift."
                         )
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -234,10 +234,15 @@ struct MobileAppManifestSetupView: View {
             manualEntryPointIsValid = false
             return
         }
-        manualEntryPointIsValid = source.range(
+        let containsAppEntry = source.range(
             of: #"(?m)^\s*@(?:main|UIApplicationMain)\b"#,
             options: .regularExpression
         ) != nil
+        let containsRootView = source.range(
+            of: #"(?:struct|class)[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*:[^\n{]*\bView\b"#,
+            options: .regularExpression
+        ) != nil
+        manualEntryPointIsValid = containsAppEntry || containsRootView
     }
 
     private func saveManifest() {
