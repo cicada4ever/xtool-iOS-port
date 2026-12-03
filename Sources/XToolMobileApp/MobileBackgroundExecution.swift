@@ -103,7 +103,11 @@ final class MobileBackgroundExecution {
         let identifier = taskIdentifierPrefix + "." + UUID().uuidString
 
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            pending[identifier] = { [weak self] task in
+            pending[identifier] = { [weak self] taskValue in
+                guard let task = taskValue as? BGContinuedProcessingTask else {
+                    continuation.resume(throwing: MobileBackgroundExecutionError.continuedTaskUnavailable)
+                    return
+                }
                 guard let self else {
                     task.setTaskCompleted(success: false)
                     continuation.resume(throwing: CancellationError())
