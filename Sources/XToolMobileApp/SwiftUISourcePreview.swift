@@ -29,17 +29,15 @@ enum SwiftUISourcePreview {
         guard let enumerator = FileManager.default.enumerator(
             at: root,
             includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            options: [.skipsHiddenFiles]
         ) else {
             throw MobileProjectBuildError.invalid("The project source folder could not be scanned.")
         }
 
-        let viewPattern = [
-            #"(?m)^[ \\t]*(?:public[ \\t]+|private[ \\t]+|final[ \\t]+)*"#,
-            #"(?:struct|class)[ \\t]+([A-Za-z_][A-Za-z0-9_]*)[ \\t]*:"#,
-            #"[^{\\n]*\\bView\\b"#
-        ].joined()
-        let bodyPattern = #"\bvar[ \t]+body[ \t]*:[ \t]*some[ \t]+View[ \t]*\{"#
+        // Match concrete SwiftUI View type declarations. Keep regex escapes single in
+        // this raw string so NSRegularExpression receives real word/whitespace tokens.
+        let viewPattern = #"(?m)^[ \\t]*(?:(?:public|private|fileprivate|internal|final|open)[ \\t]+)*(?:struct|class)[ \\t]+([A-Za-z_][A-Za-z0-9_]*)[ \\t]*:[^{\\n]*\\bView\\b[^{\\n]*\\{"#
+        let bodyPattern = #"\\bvar[ \\t]+body[ \\t]*:[ \\t]*some[ \\t]+View[ \\t]*\\{"#
         let expression = try NSRegularExpression(pattern: viewPattern)
         let bodyExpression = try NSRegularExpression(pattern: bodyPattern)
         var screens: [SwiftUIPreviewScreen] = []
@@ -405,7 +403,7 @@ struct SwiftUISourcePreviewView: View {
                     deviceLayout: deviceLayout,
                     appearance: appearance
                 )
-                .frame(height: deviceLayout == .phoneLandscape ? 290 : 430)
+                .frame(height: deviceLayout == .phoneLandscape ? 220 : 360)
             } else {
                 VStack(spacing: 10) {
                     Image(systemName: "rectangle.dashed")
@@ -415,16 +413,25 @@ struct SwiftUISourcePreviewView: View {
                         .font(.headline)
                     Text(
                         errorMessage.isEmpty
-                            ? "This project has no recognizable View body yet. " +
-                                "Review its Swift source files and project configuration."
+                            ? "No supported SwiftUI View declarations were found in this project’s Swift files."
                             : errorMessage
                     )
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 300)
+
+                    Button {
+                        Task { await scan() }
+                    } label: {
+                        Label("Scan project again", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(isScanning)
+                    .padding(.top, 2)
                 }
-                .frame(maxWidth: .infinity, minHeight: 220)
+                .frame(maxWidth: .infinity, minHeight: 190)
+                .padding(.vertical, 8)
             }
 
             HStack(spacing: 8) {
@@ -438,6 +445,12 @@ struct SwiftUISourcePreviewView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Color(uiColor: .secondarySystemGroupedBackground),
+            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+        )
         .task(id: projectRoot?.path) {
             await scan()
         }
@@ -490,8 +503,8 @@ private struct PreviewDeviceFrame: View {
         GeometryReader { geometry in
             let availableWidth = geometry.size.width
             let availableHeight = geometry.size.height
-            let width = min(availableWidth - 14, (availableHeight - 14) * deviceLayout.aspectRatio)
-            let height = width / deviceLayout.aspectRatio
+            let width = max(1, min(availableWidth - 24, (availableHeight - 24) * deviceLayout.aspectRatio))
+            let height = max(1, width / deviceLayout.aspectRatio)
 
             VStack(spacing: 0) {
                 HStack {
@@ -519,7 +532,7 @@ private struct PreviewDeviceFrame: View {
                     .frame(width: 78, height: 4)
                     .padding(.vertical, 7)
             }
-            .frame(width: max(width, 240), height: max(height, 160))
+            .frame(width: width, height: height)
             .background(Color(uiColor: .systemBackground))
             .clipShape(RoundedRectangle(cornerRadius: deviceLayout == .ipad ? 24 : 28, style: .continuous))
             .overlay {
