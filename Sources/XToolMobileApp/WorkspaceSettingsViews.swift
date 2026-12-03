@@ -132,11 +132,18 @@ struct BuildHistoryView: View {
     var body: some View {
         List {
             if builds.isEmpty {
-                ContentUnavailableView(
-                    "No builds yet",
-                    systemImage: "hammer",
-                    description: Text("Each successful or failed build will be saved here with its logs and artifacts.")
-                )
+                VStack(spacing: 12) {
+                    Image(systemName: "hammer")
+                        .font(.largeTitle)
+                        .foregroundStyle(.secondary)
+                    Text("No builds yet")
+                        .font(.headline)
+                    Text("Each build will be saved here with its logs and artifacts.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, minHeight: 220)
             } else {
                 ForEach(builds, id: \.path) { folder in
                     Button {
