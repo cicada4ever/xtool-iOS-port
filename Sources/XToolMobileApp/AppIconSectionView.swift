@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import PhotosUI
 import UIKit
 import XToolMobileCore
@@ -17,204 +16,213 @@ private struct CompactGlassButtonModifier: ViewModifier {
 
 struct AppIconSectionView: View {
     @Binding var appIconAssets: MobileAppIconAssets?
+    @Binding var darkAppIconAssets: MobileAppIconAssets?
+    @Binding var tintedAppIconAssets: MobileAppIconAssets?
     let isBuildingProject: Bool
-
-    @State private var appIconPreview: UIImage?
-    @State private var selectedPhotoIcon: PhotosPickerItem?
-    @State private var showingIconImporter = false
-    @State private var isPreparingIcon = false
-    @State private var iconSelectionError: String?
+    let projectContainer: URL?
+    let onPrimaryIconChanged: (String?) -> Void
+    let onDarkIconChanged: (String?) -> Void
+    let onTintedIconChanged: (String?) -> Void
 
     var body: some View {
-        Section("App Icon") {
-            HStack(spacing: 16) {
+        Section("App Icons") {
+            AppIconSlotView(
+                title: "Default",
+                subtitle: "Used as the main app icon",
+                prefix: "",
+                directory: slotDirectory("Primary"),
+                assets: $appIconAssets,
+                isBuildingProject: isBuildingProject,
+                onChanged: onPrimaryIconChanged
+            )
+            AppIconSlotView(
+                title: "Dark",
+                subtitle: "Optional alternate for dark appearance",
+                prefix: "Dark",
+                directory: slotDirectory("Dark"),
+                assets: $darkAppIconAssets,
+                isBuildingProject: isBuildingProject,
+                onChanged: onDarkIconChanged
+            )
+            AppIconSlotView(
+                title: "Tinted",
+                subtitle: "Optional tinted alternate",
+                prefix: "Tinted",
+                directory: slotDirectory("Tinted"),
+                assets: $tintedAppIconAssets,
+                isBuildingProject: isBuildingProject,
+                onChanged: onTintedIconChanged
+            )
+
+            Text(
+                "Dark and tinted files are embedded as alternate icon choices. " +
+                "Automatic Home Screen appearance switching requires a compiled iOS asset catalog."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func slotDirectory(_ name: String) -> URL {
+        let base = projectContainer ?? FileManager.default.temporaryDirectory
+            .appendingPathComponent("XToolIconSlots", isDirectory: true)
+        return base.appendingPathComponent("Icon Variants", isDirectory: true)
+            .appendingPathComponent(name, isDirectory: true)
+    }
+}
+
+private struct AppIconSlotView: View {
+    let title: String
+    let subtitle: String
+    let prefix: String
+    let directory: URL
+    @Binding var assets: MobileAppIconAssets?
+    let isBuildingProject: Bool
+    let onChanged: (String?) -> Void
+
+    @State private var preview: UIImage?
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var showingFileImporter = false
+    @State private var isPreparing = false
+    @State private var errorMessage = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
                 Group {
-                    if let appIconPreview {
-                        Image(uiImage: appIconPreview)
+                    if let preview {
+                        Image(uiImage: preview)
                             .resizable()
                             .scaledToFill()
                     } else {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(Color(uiColor: .tertiarySystemGroupedBackground))
-                            Image(systemName: "app.dashed")
-                                .font(.largeTitle)
-                                .foregroundStyle(.secondary)
-                        }
+                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            .fill(Color(uiColor: .tertiarySystemGroupedBackground))
+                            .overlay {
+                                Image(systemName: "app")
+                                    .font(.title2)
+                                    .foregroundStyle(.tertiary)
+                            }
                     }
                 }
-                .frame(width: 68, height: 68)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .accessibilityLabel(
-                    appIconAssets == nil ? "Project default app icon" : "Selected custom app icon"
-                )
+                .frame(width: 54, height: 54)
+                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(appIconAssets == nil ? "Project icon" : "Custom icon selected")
-                        .font(.subheadline.weight(.medium))
-                    Text("Choose a photo or a file.")
-                        .font(.footnote)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                    Text(assets == nil ? subtitle : "Custom icon selected")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
-                Spacer(minLength: 0)
+                Spacer(minLength: 4)
 
-                if appIconAssets != nil {
-                    Button("Reset", role: .destructive, action: resetCustomAppIcon)
-                        .font(.footnote)
-                        .disabled(isBuildingProject || isPreparingIcon)
+                if assets != nil {
+                    Button("Reset", role: .destructive, action: reset)
+                        .font(.caption)
+                        .disabled(isBuildingProject || isPreparing)
                 }
             }
 
-            iconPickerControls
-                .disabled(isBuildingProject || isPreparingIcon)
+            HStack(spacing: 9) {
+                PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                    Label("Photos", systemImage: "photo")
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                }
+                .modifier(CompactGlassButtonModifier())
+                .controlSize(.small)
 
-            if isPreparingIcon {
+                Button {
+                    showingFileImporter = true
+                } label: {
+                    Label("Files", systemImage: "folder")
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                }
+                .modifier(CompactGlassButtonModifier())
+                .controlSize(.small)
+            }
+            .disabled(isBuildingProject || isPreparing)
+
+            if isPreparing {
                 ProgressView("Preparing icon…")
                     .controlSize(.small)
             }
-
-            if let iconSelectionError {
-                Label(iconSelectionError, systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote)
+            if !errorMessage.isEmpty {
+                Text(errorMessage)
+                    .font(.caption)
                     .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .padding(.vertical, 5)
         .fileImporter(
-            isPresented: $showingIconImporter,
+            isPresented: $showingFileImporter,
             allowedContentTypes: [.image],
             allowsMultipleSelection: false
         ) { result in
-            importAppIcon(result)
+            importFile(result)
         }
-        .onAppear {
-            restoreCustomAppIcon()
+        .task {
+            restore()
         }
-        .onChange(of: selectedPhotoIcon) { item in
+        .onChange(of: selectedPhoto) { item in
             guard let item else { return }
             Task {
-                await importPhotoIcon(item)
+                isPreparing = true
+                defer {
+                    isPreparing = false
+                    selectedPhoto = nil
+                }
+                do {
+                    guard let data = try await item.loadTransferable(type: Data.self) else {
+                        throw AppIconSelectionError.unsupportedImage
+                    }
+                    try prepare(data)
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
             }
         }
     }
 
-    private var iconPickerControls: some View {
-        HStack(spacing: 10) {
-            PhotosPicker(
-                selection: $selectedPhotoIcon,
-                matching: .images,
-                photoLibrary: .shared()
-            ) {
-                Label("Photos", systemImage: "photo")
-                    .font(.subheadline.weight(.medium))
-                    .frame(maxWidth: .infinity, minHeight: 36)
-                    .contentShape(Rectangle())
-            }
-            .modifier(CompactGlassButtonModifier())
-            .controlSize(.small)
-            .frame(maxWidth: .infinity)
-
-            Button {
-                showingIconImporter = true
-            } label: {
-                Label("Files", systemImage: "folder")
-                    .font(.subheadline.weight(.medium))
-                    .frame(maxWidth: .infinity, minHeight: 36)
-                    .contentShape(Rectangle())
-            }
-            .modifier(CompactGlassButtonModifier())
-            .controlSize(.small)
-            .frame(maxWidth: .infinity)
-        }
+    private func restore() {
+        guard let result = AppIconSelection.restore(from: directory, prefix: prefix) else { return }
+        preview = result.preview
+        assets = result.assets
+        onChanged(directory.appendingPathComponent("Source.png").path)
     }
 
-    private func restoreCustomAppIcon() {
-        guard let applicationSupport = FileManager.default.urls(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask
-        ).first else {
-            return
-        }
-
-        let directory = applicationSupport.appendingPathComponent(
-            "XToolMobileCustomAppIcon",
-            isDirectory: true
-        )
-        guard let restored = AppIconSelection.restore(from: directory) else { return }
-        appIconPreview = restored.preview
-        appIconAssets = restored.assets
-    }
-
-    private func importPhotoIcon(_ item: PhotosPickerItem) async {
-        isPreparingIcon = true
-        defer {
-            isPreparingIcon = false
-            selectedPhotoIcon = nil
-        }
-
-        do {
-            guard let data = try await item.loadTransferable(type: Data.self) else {
-                throw AppIconSelectionError.unsupportedImage
-            }
-            try saveCustomAppIcon(data)
-        } catch {
-            iconSelectionError = error.localizedDescription
-        }
-    }
-
-    private func importAppIcon(_ result: Result<[URL], Error>) {
+    private func importFile(_ result: Result<[URL], Error>) {
         do {
             guard let url = try result.get().first else { return }
             let scoped = url.startAccessingSecurityScopedResource()
-            defer {
-                if scoped { url.stopAccessingSecurityScopedResource() }
-            }
-
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let values = try url.resourceValues(forKeys: [.fileSizeKey])
-            if let fileSize = values.fileSize, fileSize > 25 * 1024 * 1024 {
+            guard (values.fileSize ?? 0) <= 25 * 1024 * 1024 else {
                 throw AppIconSelectionError.imageTooLarge
             }
-            try saveCustomAppIcon(Data(contentsOf: url, options: .mappedIfSafe))
+            try prepare(Data(contentsOf: url, options: .mappedIfSafe))
         } catch {
-            iconSelectionError = error.localizedDescription
+            errorMessage = error.localizedDescription
         }
     }
 
-    private func saveCustomAppIcon(_ data: Data) throws {
+    private func prepare(_ data: Data) throws {
         guard !isBuildingProject else { return }
-        guard let applicationSupport = FileManager.default.urls(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask
-        ).first else {
-            throw AppIconSelectionError.renderingFailed
-        }
-
-        let directory = applicationSupport.appendingPathComponent(
-            "XToolMobileCustomAppIcon",
-            isDirectory: true
-        )
-        let prepared = try AppIconSelection.prepare(data: data, in: directory)
-        appIconPreview = prepared.preview
-        appIconAssets = prepared.assets
-        iconSelectionError = nil
+        let prepared = try AppIconSelection.prepare(data: data, in: directory, prefix: prefix)
+        preview = prepared.preview
+        assets = prepared.assets
+        errorMessage = ""
+        onChanged(directory.appendingPathComponent("Source.png").path)
     }
 
-    private func resetCustomAppIcon() {
+    private func reset() {
         guard !isBuildingProject else { return }
-        if let applicationSupport = FileManager.default.urls(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask
-        ).first {
-            let directory = applicationSupport.appendingPathComponent(
-                "XToolMobileCustomAppIcon",
-                isDirectory: true
-            )
-            try? FileManager.default.removeItem(at: directory)
-        }
-        appIconAssets = nil
-        appIconPreview = nil
-        selectedPhotoIcon = nil
-        iconSelectionError = nil
+        try? FileManager.default.removeItem(at: directory)
+        assets = nil
+        preview = nil
+        selectedPhoto = nil
+        errorMessage = ""
+        onChanged(nil)
     }
 }
