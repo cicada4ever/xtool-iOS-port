@@ -138,7 +138,7 @@ enum SwiftUISourcePreview {
             append(node, at: parentPath, into: &roots)
             let nodePath = parentPath + [childIndex]
 
-            if line.contains("{") && containerKinds.contains(kind) {
+            if line.contains("{") && (containerKinds.contains(kind) || !leafKinds.contains(kind)) {
                 stack.append((indent, nodePath))
             }
         }
@@ -247,7 +247,20 @@ enum SwiftUISourcePreview {
                 return kind
             }
         }
-        return nil
+
+        // Preserve custom SwiftUI subviews as named placeholder nodes instead of
+        // silently dropping a body that delegates its entire layout to another View.
+        let customViewPattern = #"\b([A-Z][A-Za-z0-9_]*)[ \t]*(?:\(|\{)"#
+        guard let expression = try? NSRegularExpression(pattern: customViewPattern),
+              let match = expression.firstMatch(
+                in: line,
+                range: NSRange(line.startIndex..., in: line)
+              ),
+              match.numberOfRanges > 1,
+              let range = Range(match.range(at: 1), in: line) else {
+            return nil
+        }
+        return String(line[range])
     }
 
     private static func firstStringLiteral(in line: String) -> String? {
