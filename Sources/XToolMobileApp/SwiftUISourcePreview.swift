@@ -116,13 +116,13 @@ enum SwiftUISourcePreview {
 
         let body = screen.bodySource
         let navigationPatterns = [
-            #"\\bTabView\\b"#,
-            #"\\bNavigationStack\\b"#,
-            #"\\bNavigationSplitView\\b"#,
-            #"\\bNavigationLink\\b"#,
-            #"\\.navigationTitle\\s*\\("#,
-            #"\\.tabItem\\s*\\{"#,
-            #"\\bTab\\s*\\("#
+            #"\bTabView\b"#,
+            #"\bNavigationStack\b"#,
+            #"\bNavigationSplitView\b"#,
+            #"\bNavigationLink\b"#,
+            #"\.navigationTitle\s*\("#,
+            #"\.tabItem\s*\{"#,
+            #"\bTab\s*\("#
         ]
         return navigationPatterns.contains { pattern in
             body.range(of: pattern, options: .regularExpression) != nil
