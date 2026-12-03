@@ -502,7 +502,12 @@ public enum MobileProjectBuilder {
                     throw MobileProjectBuildError.invalid("The selected app icon assets are incomplete or invalid")
                 }
                 files.append(contentsOf: appIcon.files)
-                report("Embedding custom app icon (\(appIcon.iconFileNames.count) PNG variants)")
+                files.append(contentsOf: appIcon.darkFiles)
+                files.append(contentsOf: appIcon.tintedFiles)
+                report(
+                    "Embedding app icon variants: primary \\(appIcon.iconFileNames.count), " +
+                    "dark \\(appIcon.darkIconFileNames.count), tinted \\(appIcon.tintedIconFileNames.count)"
+                )
             }
 
             if manifest.reuseCompilerEngine == true {
@@ -557,6 +562,25 @@ public enum MobileProjectBuilder {
                     "CFBundlePrimaryIcon": primaryIcon,
                 ]
                 extraPlist["CFBundleIconFiles"] = appIcon.iconFileNames
+
+                var alternateIcons: [String: Any] = [:]
+                if !appIcon.darkIconFileNames.isEmpty {
+                    alternateIcons["XToolDarkAppearance"] = [
+                        "CFBundleIconFiles": appIcon.darkIconFileNames,
+                        "UIPrerenderedIcon": false,
+                    ]
+                }
+                if !appIcon.tintedIconFileNames.isEmpty {
+                    alternateIcons["XToolTintedAppearance"] = [
+                        "CFBundleIconFiles": appIcon.tintedIconFileNames,
+                        "UIPrerenderedIcon": false,
+                    ]
+                }
+                if !alternateIcons.isEmpty {
+                    var bundleIcons = extraPlist["CFBundleIcons"] as? [String: Any] ?? [:]
+                    bundleIcons["CFBundleAlternateIcons"] = alternateIcons
+                    extraPlist["CFBundleIcons"] = bundleIcons
+                }
             }
 
             extraPlist["CFBundleDisplayName"] = displayName
