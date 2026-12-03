@@ -35,7 +35,7 @@ enum SwiftUISourcePreview {
         }
 
         let viewPattern = [
-            #"(?:public[ \\t]+|private[ \\t]+|final[ \\t]+)*"#,
+            #"(?m)^[ \\t]*(?:public[ \\t]+|private[ \\t]+|final[ \\t]+)*"#,
             #"(?:struct|class)[ \\t]+([A-Za-z_][A-Za-z0-9_]*)[ \\t]*:"#,
             #"[^{\\n]*\\bView\\b"#
         ].joined()
