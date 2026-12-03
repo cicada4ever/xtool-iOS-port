@@ -180,6 +180,8 @@ struct ProjectLibraryHomeView: View {
     let onDelete: (SavedMobileProject) -> Void
 
     @AppStorage("xtool.project.layout") private var layout = "grid"
+    @State private var projectToDelete: SavedMobileProject?
+    @State private var showingDeleteConfirmation = false
 
     private var gridColumns: [GridItem] {
         [GridItem(.adaptive(minimum: 150), spacing: 12)]
@@ -212,6 +214,23 @@ struct ProjectLibraryHomeView: View {
             }
         }
         .navigationTitle("Projects")
+        .confirmationDialog(
+            "Delete this project?",
+            isPresented: $showingDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Delete project and all builds", role: .destructive) {
+                if let projectToDelete {
+                    onDelete(projectToDelete)
+                }
+                projectToDelete = nil
+            }
+            Button("Cancel", role: .cancel) {
+                projectToDelete = nil
+            }
+        } message: {
+            Text("This removes the project's source folder, saved builds, logs, notes and artifacts from this device.")
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -301,7 +320,8 @@ struct ProjectLibraryHomeView: View {
         .buttonStyle(.plain)
         .contextMenu {
             Button(role: .destructive) {
-                onDelete(project)
+                projectToDelete = project
+                showingDeleteConfirmation = true
             } label: {
                 Label("Delete project", systemImage: "trash")
             }
