@@ -23,7 +23,7 @@ private struct GitHubProminentGlassButtonModifier: ViewModifier {
     }
 }
 
-private struct GitHubGlassCardModifier: ViewModifier {
+private struct GitHubCardSurfaceModifier: ViewModifier {
     var cornerRadius: CGFloat = 16
 
     func body(content: Content) -> some View {
@@ -92,7 +92,7 @@ struct IDEGitHubView: View {
                     }
                 }
                 .padding(14)
-                .modifier(GitHubGlassCardModifier())
+                .modifier(GitHubCardSurfaceModifier())
 
                 repositoryCard
 
@@ -241,7 +241,7 @@ struct IDEGitHubView: View {
                 .foregroundStyle(.secondary)
         }
         .padding(14)
-        .modifier(GitHubGlassCardModifier())
+        .modifier(GitHubCardSurfaceModifier())
     }
 
     private var connectCard: some View {
@@ -274,7 +274,7 @@ struct IDEGitHubView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .modifier(GitHubGlassCardModifier())
+        .modifier(GitHubCardSurfaceModifier())
     }
 
     private var repositoriesCard: some View {
@@ -361,7 +361,7 @@ struct IDEGitHubView: View {
             }
         }
         .padding(14)
-        .modifier(GitHubGlassCardModifier())
+        .modifier(GitHubCardSurfaceModifier())
     }
 
     private func repositoryRow(_ item: IDEGitHubClient.Repository) -> some View {
@@ -437,7 +437,7 @@ struct IDEGitHubView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(13)
-        .modifier(GitHubGlassCardModifier(cornerRadius: 15))
+        .modifier(GitHubCardSurfaceModifier(cornerRadius: 15))
     }
 
     private var importActionBar: some View {
@@ -555,7 +555,7 @@ private struct GitHubAccountSheet: View {
                             .foregroundStyle(.green)
                     }
                     .padding(14)
-                    .modifier(GitHubGlassCardModifier())
+                    .modifier(GitHubCardSurfaceModifier())
 
                     Button(role: .destructive) {
                         client.logout()
@@ -606,7 +606,7 @@ private struct GitHubAccountSheet: View {
                         )
                     }
                     .padding(16)
-                    .modifier(GitHubGlassCardModifier())
+                    .modifier(GitHubCardSurfaceModifier())
                 }
 
                 if !client.lastError.isEmpty {
