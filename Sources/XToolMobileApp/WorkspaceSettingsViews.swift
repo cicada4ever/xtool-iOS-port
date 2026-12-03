@@ -9,6 +9,8 @@ struct WorkspaceSettingsView: View {
     @AppStorage("xtool.project.layout") private var projectLayout = "grid"
     @State private var storageBytes: Int64 = 0
     @State private var showingCacheCleared = false
+    @State private var showingBuildCleanupConfirmation = false
+    @State private var showingBuildsCleared = false
     @State private var storageError = ""
 
     var body: some View {
@@ -45,11 +47,23 @@ struct WorkspaceSettingsView: View {
                 } label: {
                     Label("Clear compiler caches", systemImage: "trash")
                 }
-                Text("Removes rebuildable module caches only. Project source files, build folders, logs and exported IPAs are kept.")
+                Button(role: .destructive) {
+                    showingBuildCleanupConfirmation = true
+                } label: {
+                    Label("Delete all saved builds", systemImage: "trash.slash")
+                }
+                Text("Compiler cache cleanup keeps your source and build history. Deleting saved builds removes build folders, logs, notes and exported IPA files; project source is retained.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if showingCacheCleared {
                     Label("Compiler caches cleared.", systemImage: "checkmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.green)
+                }
+                if showingBuildsCleared {
+                    Label("Saved build folders cleared.", systemImage: "checkmark.circle.fill")
                         .font(.footnote)
                         .foregroundStyle(.green)
                 }
@@ -100,10 +114,33 @@ struct WorkspaceSettingsView: View {
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog(
+            "Delete all saved build folders?",
+            isPresented: $showingBuildCleanupConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Delete all builds", role: .destructive) {
+                clearBuildHistory()
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("This removes every build log, build note and exported artifact from all saved projects. Project source folders and settings are kept.")
+        }
         .task {
             storageBytes = await Task.detached(priority: .utility) {
                 MobileProjectLibraryStore.storageBytes(for: projects)
             }.value
+        }
+    }
+
+    private func clearBuildHistory() {
+        do {
+            try MobileProjectLibraryStore.clearBuildHistory(for: projects)
+            storageBytes = MobileProjectLibraryStore.storageBytes(for: projects)
+            showingBuildsCleared = true
+            storageError = ""
+        } catch {
+            storageError = error.localizedDescription
         }
     }
 
