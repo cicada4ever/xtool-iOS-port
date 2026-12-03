@@ -324,16 +324,49 @@ private func manifestGeneratorChecks(in root: URL) throws {
     try fm.createDirectory(at: noEntryRoot, withIntermediateDirectories: true)
     try "import SwiftUI\nstruct ContentView: View { var body: some View { Text(\"No App\") } }\n"
         .write(to: noEntryRoot.appendingPathComponent("ContentView.swift"), atomically: true, encoding: .utf8)
+    let wrappedURL = try MobileAppManifestGenerator.createIfMissing(in: noEntryRoot, appName: "No Entry Project")
+    try require(wrappedURL?.lastPathComponent == MobileAppManifest.filename, "generate a manifest for a SwiftUI root view without @main")
+    let wrappedManifest = try MobileAppManifest.load(from: noEntryRoot)
+    try require(
+        wrappedManifest.targets.first?.sources.contains("XToolGenerated/XToolGeneratedApp.swift") == true,
+        "generate a small @main wrapper around the detected root view"
+    )
+    try require(wrappedManifest.name == "No_Entry_Project", "use the supplied saved project name in the manifest")
+    let generatedApp = try String(
+        contentsOf: noEntryRoot.appendingPathComponent("XToolGenerated/XToolGeneratedApp.swift"),
+        encoding: .utf8
+    )
+    try require(generatedApp.contains("ContentView()"), "launch the detected root SwiftUI view")
+
+    let invalidEntryRoot = root.appendingPathComponent("InvalidManualEntry", isDirectory: true)
+    try fm.createDirectory(at: invalidEntryRoot, withIntermediateDirectories: true)
+    try "struct Utilities { static func value() -> Int { 1 } }\n"
+        .write(to: invalidEntryRoot.appendingPathComponent("Utilities.swift"), atomically: true, encoding: .utf8)
     do {
-        _ = try MobileAppManifestGenerator.createIfMissing(in: noEntryRoot)
-        throw NSError(domain: "TEST FAILED: manifest was generated without an app entry point", code: 1)
+        _ = try MobileAppManifestGenerator.create(
+            in: invalidEntryRoot,
+            discovery: try MobileAppManifestGenerator.discover(in: invalidEntryRoot),
+            configuration: MobileAppManifestGenerator.Configuration(
+                entryPointPath: "Utilities.swift",
+                appName: "InvalidApp",
+                bundleIdentifier: "com.example.invalidapp",
+                deploymentTarget: "16.0",
+                targetName: "InvalidApp"
+            )
+        )
+        throw NSError(domain: "TEST FAILED: non-launchable Swift source was accepted as an app entry point", code: 1)
     } catch MobileAppManifestGenerator.GenerationError.noAppEntryPoint { }
 
+    let manualRoot = root.appendingPathComponent("ManualEntry", isDirectory: true)
+    try fm.createDirectory(at: manualRoot, withIntermediateDirectories: true)
+    try "import SwiftUI\n@main struct ManualApp: App { var body: some Scene { WindowGroup { Text(\"Manual\") } } }\n"
+        .write(to: manualRoot.appendingPathComponent("ManualApp.swift"), atomically: true, encoding: .utf8)
+    let manualDiscovery = try MobileAppManifestGenerator.discover(in: manualRoot)
     let manualConfigurationURL = try MobileAppManifestGenerator.create(
-        in: noEntryRoot,
-        discovery: try MobileAppManifestGenerator.discover(in: noEntryRoot),
+        in: manualRoot,
+        discovery: manualDiscovery,
         configuration: MobileAppManifestGenerator.Configuration(
-            entryPointPath: "ContentView.swift",
+            entryPointPath: "ManualApp.swift",
             appName: "ManualApp",
             bundleIdentifier: "com.example.manualapp",
             deploymentTarget: "16.0",
@@ -341,10 +374,10 @@ private func manifestGeneratorChecks(in root: URL) throws {
         )
     )
     let manualManifest = try MobileAppManifest.load(from: manualConfigurationURL)
-    try require(manualManifest.executableTarget == "ManualApp", "allow explicit entry-point configuration")
-    try require(manualManifest.targets.first?.parseAsLibrary == true, "manual app entry points use library parsing")
+    try require(manualManifest.executableTarget == "ManualApp", "allow explicitly configured app entry points")
+    try require(manualManifest.targets.first?.parseAsLibrary == true, "@main app entry points use library parsing")
 
-    print("PASS: automatic mobile manifest discovery, filtering, app entry-point selection and top-level parsing")
+    print("PASS: smart manifest generation, root-view wrapping, entry-point validation, filtering and top-level parsing")
 }
 
 
