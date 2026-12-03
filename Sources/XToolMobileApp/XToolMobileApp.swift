@@ -273,15 +273,6 @@ extension IPABuilderView {
     @ToolbarContentBuilder
     private var workspaceToolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .navigationBarTrailing) {
-            if selectedTab == .project {
-                Button {
-                    showingProjectCreation = true
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .accessibilityLabel("Create project")
-            }
-
             Menu {
                 Button {
                     showingGitHubAccount = true
@@ -297,6 +288,15 @@ extension IPABuilderView {
                 Image(systemName: "ellipsis")
             }
             .accessibilityLabel("Settings and account")
+
+            if selectedTab == .project {
+                Button {
+                    showingProjectCreation = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("Create project")
+            }
         }
     }
 
