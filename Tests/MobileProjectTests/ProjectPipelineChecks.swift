@@ -357,6 +357,33 @@ private func manifestGeneratorChecks(in root: URL) throws {
         throw NSError(domain: "TEST FAILED: non-launchable Swift source was accepted as an app entry point", code: 1)
     } catch MobileAppManifestGenerator.GenerationError.noAppEntryPoint { }
 
+    let manualViewRoot = root.appendingPathComponent("ManualRootView", isDirectory: true)
+    try fm.createDirectory(at: manualViewRoot, withIntermediateDirectories: true)
+    try "import SwiftUI\nstruct DashboardView: View { var body: some View { Text(\"Dashboard\") } }\n"
+        .write(to: manualViewRoot.appendingPathComponent("DashboardView.swift"), atomically: true, encoding: .utf8)
+    let manualViewDiscovery = try MobileAppManifestGenerator.discover(in: manualViewRoot)
+    let manualViewManifestURL = try MobileAppManifestGenerator.create(
+        in: manualViewRoot,
+        discovery: manualViewDiscovery,
+        configuration: MobileAppManifestGenerator.Configuration(
+            entryPointPath: "DashboardView.swift",
+            appName: "Manual Root",
+            bundleIdentifier: "com.example.manualroot",
+            deploymentTarget: "16.0",
+            targetName: "DashboardView"
+        )
+    )
+    let manualViewManifest = try MobileAppManifest.load(from: manualViewManifestURL)
+    try require(
+        manualViewManifest.executableTarget == "XToolGeneratedApp",
+        "generate a wrapper around a manually selected root SwiftUI view"
+    )
+    let manualViewWrapper = try String(
+        contentsOf: manualViewRoot.appendingPathComponent("XToolGenerated/XToolGeneratedApp.swift"),
+        encoding: .utf8
+    )
+    try require(manualViewWrapper.contains("DashboardView()"), "launch the manually selected root view")
+
     let manualRoot = root.appendingPathComponent("ManualEntry", isDirectory: true)
     try fm.createDirectory(at: manualRoot, withIntermediateDirectories: true)
     try "import SwiftUI\n@main struct ManualApp: App { var body: some Scene { WindowGroup { Text(\"Manual\") } } }\n"
