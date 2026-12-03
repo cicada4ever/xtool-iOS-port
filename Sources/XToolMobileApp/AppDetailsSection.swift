@@ -14,7 +14,7 @@ struct AppDetailsSection: View {
     @State private var draftPatch = 0
 
     private var formattedVersion: String {
-        "V\\(versionMajor).\\(versionMinor).\\(versionPatch)"
+        "V\(versionMajor).\(versionMinor).\(versionPatch)"
     }
 
     var body: some View {
@@ -99,8 +99,8 @@ struct AppDetailsSection: View {
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
             Picker(title, selection: selection) {
-                ForEach(0...100, id: \\.self) { value in
-                    Text("\\(value)").tag(value)
+                ForEach(0...100, id: \.self) { value in
+                    Text("\(value)").tag(value)
                 }
             }
             .labelsHidden()
