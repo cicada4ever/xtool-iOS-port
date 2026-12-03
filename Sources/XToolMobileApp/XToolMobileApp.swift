@@ -144,6 +144,9 @@ private struct IPABuilderView: View {
             }
         )
         .preferredColorScheme(preferredColorScheme)
+        .onChange(of: appName) { newName in
+            updateSelectedProjectName(newName)
+        }
         .fileImporter(
             isPresented: $showingProjectImporter,
             allowedContentTypes: [.folder],
@@ -630,6 +633,14 @@ private struct IPABuilderView: View {
         recoverPreviousBuildLog()
     }
 
+    private func updateSelectedProjectName(_ name: String) {
+        guard var record = selectedProjectRecord else { return }
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty, cleanName != record.name else { return }
+        record.name = cleanName
+        try? MobileProjectLibraryStore.update(record, in: &savedProjects)
+    }
+
     private func updateProjectIcon(_ path: String?, slot: MobileProjectIconSlot) {
         guard var record = selectedProjectRecord else { return }
         MobileProjectLibraryStore.setIconPath(path, slot: slot, on: &record)
@@ -740,7 +751,7 @@ private struct IPABuilderView: View {
                let repository = record.repository,
                !repository.isEmpty {
                 appendLog("Checking GitHub for updates before building…")
-                try await githubClient.synchronize(
+                try await githubClient.refreshSavedProject(
                     repository: repository,
                     branch: record.branch ?? "main",
                     root: project.root
