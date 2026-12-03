@@ -345,10 +345,25 @@ final class IDEGitHubClient: ObservableObject {
         }
 
         let prefix = "repos/\(component(String(parts[0])))/\(component(String(parts[1])))"
+        MobileBackgroundExecution.shared.updateProgress(
+            completed: 0,
+            total: 4,
+            subtitle: "Connecting to GitHub"
+        )
         let repo = try await api(prefix)
+        MobileBackgroundExecution.shared.updateProgress(
+            completed: 1,
+            total: 4,
+            subtitle: "Resolving repository branch"
+        )
         let requestedBranch = requestedBranch.trimmingCharacters(in: .whitespacesAndNewlines)
         let branch = requestedBranch.isEmpty ? (repo["default_branch"] as? String ?? "main") : requestedBranch
         let commitObject = try await api(prefix + "/commits/" + component(branch))
+        MobileBackgroundExecution.shared.updateProgress(
+            completed: 2,
+            total: 4,
+            subtitle: "Reading repository tree"
+        )
         guard let commitSHA = commitObject["sha"] as? String,
               let details = commitObject["commit"] as? [String: Any],
               let tree = details["tree"] as? [String: Any],
@@ -357,6 +372,11 @@ final class IDEGitHubClient: ObservableObject {
         }
 
         let response = try await api(prefix + "/git/trees/" + component(treeSHA) + "?recursive=1")
+        MobileBackgroundExecution.shared.updateProgress(
+            completed: 3,
+            total: 4,
+            subtitle: "Preparing repository files"
+        )
         guard response["truncated"] as? Bool != true,
               let treeEntries = response["tree"] as? [[String: Any]] else {
             throw MobileProjectBuildError.invalid("Repository tree is too large for snapshot import")
@@ -406,10 +426,11 @@ final class IDEGitHubClient: ObservableObject {
         downloadTotal = changed.count
         downloadCompleted = 0
         status = changed.isEmpty ? "Project is already up to date." : "Downloading sources…"
+        let progressFileCount = max(changed.count, 1)
         MobileBackgroundExecution.shared.updateProgress(
-            completed: 0,
-            total: max(changed.count, 1),
-            subtitle: changed.isEmpty ? "Repository is already up to date" : "Preparing \(changed.count) files"
+            completed: progressFileCount * 3,
+            total: progressFileCount * 4,
+            subtitle: changed.isEmpty ? "Repository is already up to date" : "Downloading \(changed.count) changed files"
         )
         let fm = FileManager.default
 
@@ -472,8 +493,8 @@ final class IDEGitHubClient: ObservableObject {
                     next.removeValue(forKey: path)
                     downloadCompleted += 1
                     MobileBackgroundExecution.shared.updateProgress(
-                        completed: downloadCompleted,
-                        total: max(downloadTotal, 1),
+                        completed: progressFileCount * 3 + downloadCompleted,
+                        total: progressFileCount * 4,
                         subtitle: "Importing \(downloadCompleted) of \(max(downloadTotal, 1)) files"
                     )
                     continue
@@ -487,8 +508,8 @@ final class IDEGitHubClient: ObservableObject {
                 next[path] = Baseline(sha: entry.sha, hash: Self.hash(data))
                 downloadCompleted += 1
                 MobileBackgroundExecution.shared.updateProgress(
-                    completed: downloadCompleted,
-                    total: max(downloadTotal, 1),
+                    completed: progressFileCount * 3 + downloadCompleted,
+                    total: progressFileCount * 4,
                     subtitle: "Importing \(downloadCompleted) of \(max(downloadTotal, 1)) files"
                 )
             }
@@ -542,8 +563,8 @@ final class IDEGitHubClient: ObservableObject {
         }
         status = "Imported \(repository) · \(branch) · \(commitSHA.prefix(8))"
         MobileBackgroundExecution.shared.updateProgress(
-            completed: 1,
-            total: 1,
+            completed: progressFileCount * 4,
+            total: progressFileCount * 4,
             subtitle: "Repository import complete"
         )
     }
