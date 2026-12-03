@@ -763,35 +763,31 @@ extension IPABuilderView {
                     projectBuildProgress?.cancel()
                 }
             ) {
-                await buildProjectIPAWork()
+                try await buildProjectIPAWork()
             }
+        } catch is CancellationError {
+            appendLog("Build cancelled.")
         } catch {
-            appendLog("Background build could not start: \(error.localizedDescription)")
+            appendLog("Build failed: \(error.localizedDescription)")
         }
     }
 
-    private func buildProjectIPAWork() async {
+    private func buildProjectIPAWork() async throws {
         guard let record = selectedProjectRecord,
               let project = selectedProject else {
-            appendLog("Open a project from your project library before building.")
-            return
+            throw MobileProjectBuildError.invalid("Open a project from your project library before building.")
         }
         guard hasBuildManifest else {
-            appendLog("Build stopped: this project needs xtool-mobile.json.")
-            manifestSetupReason = "XTool is preparing the project configuration. Review it if automatic detection needs input."
-            return
+            throw MobileProjectBuildError.invalid("This project needs xtool-mobile.json.")
         }
         guard let toolchain else {
-            appendLog("Build stopped: the bundled iOS SDK/runtime is not ready. \\(runtimeStatus)")
-            return
+            throw MobileProjectBuildError.invalid("The bundled iOS SDK/runtime is not ready. \(runtimeStatus)")
         }
         guard let engine = compilerEngine else {
-            appendLog("Build stopped: the compiler engine is unavailable. \\(compilerEngineStatus)")
-            return
+            throw MobileProjectBuildError.invalid("The compiler engine is unavailable. \(compilerEngineStatus)")
         }
         guard engine.supportsClangFrontend, engine.supportsMachOLLD else {
-            appendLog("Build stopped: the bundled compiler is missing its Clang frontend or Mach-O linker.")
-            return
+            throw MobileProjectBuildError.invalid("The bundled compiler is missing its Clang frontend or Mach-O linker.")
         }
 
         do {
@@ -840,19 +836,13 @@ extension IPABuilderView {
             }
             for line in progress.drain() { appendLog(line) }
 
-            do {
-                let result = try await worker.value
-                latestIPA = result.ipaURL
-                appendLog("IPA ready to export: \\(result.ipaURL.lastPathComponent)")
-                appendLog("Saved build folder: \\(buildFolderName)")
-            } catch is CancellationError {
-                appendLog("Build cancelled.")
-            } catch {
-                appendLog("Build failed: \\(error)")
-            }
+            let result = try await worker.value
+            latestIPA = result.ipaURL
+            appendLog("IPA ready to export: \(result.ipaURL.lastPathComponent)")
+            appendLog("Saved build folder: \(buildFolderName)")
             recoverPreviousBuildLog()
         } catch {
-            appendLog("Build failed before compilation: \\(error.localizedDescription)")
+            throw error
         }
     }
 
