@@ -6,9 +6,12 @@ import UIKit
 final class MobileBackgroundExecution {
     static let shared = MobileBackgroundExecution()
 
+    @available(iOS 26.0, *)
     private typealias LaunchHandler = @MainActor (BGContinuedProcessingTask) -> Void
 
+    @available(iOS 26.0, *)
     private var pending: [String: LaunchHandler] = [:]
+    @available(iOS 26.0, *)
     private var activeTask: BGContinuedProcessingTask?
     private var activeWorker: Task<Void, Never>?
     private var registered = false
@@ -76,7 +79,7 @@ final class MobileBackgroundExecution {
     }
 
     func updateProgress(completed: Int, total: Int, subtitle: String) {
-        guard let activeTask else { return }
+        guard #available(iOS 26.0, *), let activeTask else { return }
         let safeTotal = max(total, 1)
         let safeCompleted = min(max(completed, 0), safeTotal)
         let units: Int64 = 10_000
@@ -88,6 +91,7 @@ final class MobileBackgroundExecution {
         activeTask.updateTitle(activeTask.title, subtitle: subtitle)
     }
 
+    @available(iOS 26.0, *)
     private func performContinued(
         title: String,
         subtitle: String,
@@ -148,6 +152,7 @@ final class MobileBackgroundExecution {
         }
     }
 
+    @available(iOS 26.0, *)
     private func handle(_ task: BGContinuedProcessingTask) {
         guard let launch = pending.removeValue(forKey: task.identifier) else {
             task.setTaskCompleted(success: false)
