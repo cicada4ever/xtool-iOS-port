@@ -3,11 +3,12 @@ import SwiftUI
 import UIKit
 import XToolMobileCore
 
-struct SwiftUIPreviewScreen: Identifiable, Hashable {
+struct SwiftUIPreviewScreen: Identifiable {
     let id: String
     let title: String
     let filePath: String
     let bodySource: String
+    var componentBodies: [String: String] = [:]
 }
 
 struct SwiftUIPreviewNode: Identifiable, Hashable {
@@ -90,6 +91,18 @@ enum SwiftUISourcePreview {
             }
         }
 
+        // Build a component registry so a screen can expand its custom subviews
+        // into one composed page instead of showing a component inventory.
+        let componentBodies = Dictionary(
+            screens.map { ($0.title, $0.bodySource) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        screens = screens.map { screen in
+            var composed = screen
+            composed.componentBodies = componentBodies
+            return composed
+        }
+
         // Keep the preview focused on complete, navigable screens rather than
         // exposing every reusable row, card, section, or leaf component.
         let screenCandidates = screens.filter(isScreenLevel)
@@ -144,7 +157,11 @@ enum SwiftUISourcePreview {
         "Circle", "Capsule", "Ellipse", "Color", "Link", "NavigationLink"
     ]
 
-    static func parse(_ source: String) -> SwiftUIPreviewNode {
+    static func parse(
+        _ source: String,
+        components: [String: String] = [:],
+        expansionDepth: Int = 0
+    ) -> SwiftUIPreviewNode {
         let lines = source.components(separatedBy: .newlines)
         var roots: [SwiftUIPreviewNode] = []
         var stack: [(indent: Int, path: [Int])] = []
@@ -162,7 +179,17 @@ enum SwiftUISourcePreview {
                 continue
             }
             serial += 1
-            let node = makeNode(kind: kind, line: line, serial: serial)
+            var node = makeNode(kind: kind, line: line, serial: serial)
+            if !containerKinds.contains(kind),
+               !leafKinds.contains(kind),
+               expansionDepth < 6,
+               let componentSource = components[kind] {
+                node.children = parse(
+                    componentSource,
+                    components: components,
+                    expansionDepth: expansionDepth + 1
+                ).children
+            }
             let parentPath = stack.last?.path ?? []
             let childIndex = childCount(of: parentPath, in: roots)
             append(node, at: parentPath, into: &roots)
@@ -542,7 +569,10 @@ private struct PreviewDeviceFrame: View {
     }
 
     private var node: SwiftUIPreviewNode {
-        SwiftUISourcePreview.parse(screen.bodySource)
+        SwiftUISourcePreview.parse(
+            screen.bodySource,
+            components: screen.componentBodies
+        )
     }
 
     var body: some View {
