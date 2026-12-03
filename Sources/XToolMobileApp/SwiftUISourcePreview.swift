@@ -177,7 +177,7 @@ enum SwiftUISourcePreview {
 
     private static func makeNode(kind: String, line: String, serial: Int) -> SwiftUIPreviewNode {
         SwiftUIPreviewNode(
-            id: "preview-node-\\(serial)",
+            id: "preview-node-\(serial)",
             kind: kind,
             title: firstStringLiteral(in: line) ?? fallbackTitle(kind),
             symbol: argument(after: "systemImage:", in: line) ?? "",
@@ -251,7 +251,7 @@ enum SwiftUISourcePreview {
     }
 
     private static func firstStringLiteral(in line: String) -> String? {
-        let pattern = #""((?:\\.|[^"\\])*)""#
+        let pattern = #""((?:\.|[^"\\])*)""#
         guard let expression = try? NSRegularExpression(pattern: pattern),
               let match = expression.firstMatch(
                 in: line,
@@ -366,7 +366,7 @@ struct SwiftUISourcePreviewView: View {
                 }
 
                 Menu {
-                    ForEach(["system", "light", "dark"], id: \\.self) { value in
+                    ForEach(["system", "light", "dark"], id: \.self) { value in
                         Button {
                             appearance = value
                         } label: {
@@ -472,7 +472,7 @@ private struct PreviewDeviceFrame: View {
     let deviceLayout: PreviewDeviceLayout
     let appearance: String
 
-    @Environment(\\.colorScheme) private var systemColorScheme
+    @Environment(\.colorScheme) private var systemColorScheme
 
     private var previewColorScheme: ColorScheme {
         switch appearance {
@@ -594,10 +594,10 @@ private struct StaticSwiftUIView: View {
             children(node)
             Divider()
             HStack {
-                ForEach(Array(node.children.enumerated()), id: \\.offset) { row in
+                ForEach(Array(node.children.enumerated()), id: \.offset) { row in
                     VStack(spacing: 3) {
                         Image(systemName: "circle")
-                        Text(row.element.title.isEmpty ? "Tab \\(row.offset + 1)" : row.element.title)
+                        Text(row.element.title.isEmpty ? "Tab \(row.offset + 1)" : row.element.title)
                             .font(.caption2)
                     }
                     .frame(maxWidth: .infinity)
