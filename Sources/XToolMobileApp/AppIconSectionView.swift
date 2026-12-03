@@ -128,25 +128,25 @@ private struct AppIconSlotView: View {
             HStack(spacing: 9) {
                 PhotosPicker(selection: $selectedPhoto, matching: .images) {
                     Label("Photos", systemImage: "photo")
-                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .modifier(CompactGlassButtonModifier())
-                .controlSize(.small)
+                .controlSize(.regular)
 
                 Button {
                     showingFileImporter = true
                 } label: {
                     Label("Files", systemImage: "folder")
-                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .modifier(CompactGlassButtonModifier())
-                .controlSize(.small)
+                .controlSize(.regular)
             }
             .disabled(isBuildingProject || isPreparing)
 
             if isPreparing {
                 ProgressView("Preparing icon…")
-                    .controlSize(.small)
+                    .controlSize(.regular)
             }
             if !errorMessage.isEmpty {
                 Text(errorMessage)
