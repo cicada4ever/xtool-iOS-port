@@ -10,13 +10,13 @@ struct BuildLogSection: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 5) {
-                        ForEach(Array(lines.suffix(450).enumerated()), id: \\.offset) { index, line in
-                            Text(line.isEmpty ? " " : line)
+                        ForEach(Array(lines.suffix(450).enumerated()), id: \.offset) { row in
+                            Text(row.element.isEmpty ? " " : row.element)
                                 .font(.system(size: 11, weight: .regular, design: .monospaced))
-                                .foregroundStyle(color(for: line))
+                                .foregroundStyle(color(for: row.element))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .textSelection(.enabled)
-                                .id(index)
+                                .id(row.offset)
                         }
                     }
                     .padding(12)
