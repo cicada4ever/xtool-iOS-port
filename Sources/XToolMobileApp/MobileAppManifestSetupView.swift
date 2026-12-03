@@ -12,6 +12,7 @@ struct MobileAppManifestSetupView: View {
     @State private var deploymentTarget = "16.0"
     @State private var targetName = ""
     @State private var entryPointPath = ""
+    @State private var manualEntryPointIsValid = false
     @State private var isScanning = true
     @State private var isSaving = false
     @State private var errorMessage = ""
@@ -19,6 +20,7 @@ struct MobileAppManifestSetupView: View {
     private var canSave: Bool {
         guard let discovery,
               discovery.swiftSources.contains(entryPointPath),
+              (discovery.entryPoints.contains(where: { $0.path == entryPointPath }) || manualEntryPointIsValid),
               !appName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !targetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -64,6 +66,7 @@ struct MobileAppManifestSetupView: View {
                             if let item = discovery.entryPoints.first(where: { $0.path == selectedPath }) {
                                 targetName = item.typeName
                             }
+                            validateManualEntryPoint(selectedPath, discovery: discovery)
                         }
                     } else if let entryPoint = discovery.entryPoints.first {
                         LabeledContent("App entry point") {
@@ -87,6 +90,7 @@ struct MobileAppManifestSetupView: View {
                                     .deletingPathExtension()
                                     .lastPathComponent
                             }
+                            validateManualEntryPoint(selectedPath, discovery: discovery)
                         }
                         Text(
                             "No entry point was detected automatically. Choose the Swift " +
@@ -95,9 +99,21 @@ struct MobileAppManifestSetupView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
-                        Text("No Swift source files were found. Add your app source files and reopen project setup.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            "No app entry point was detected. XTool will generate an app wrapper " +
+                            "when it finds a root SwiftUI View. If the app uses a custom launch flow, " +
+                            "select a Swift file containing @main or main.swift."
+                        )
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        if !manualEntryPointIsValid {
+                            Label(
+                                "The selected source file is not a recognized launch entry point.",
+                                systemImage: "exclamationmark.triangle.fill"
+                            )
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                        }
                     }
 
                     TextField("App target name", text: $targetName)
@@ -204,11 +220,36 @@ struct MobileAppManifestSetupView: View {
             } else {
                 entryPointPath = result.0.entryPoints.first?.path ?? result.0.swiftSources.first ?? ""
             }
+            validateManualEntryPoint(entryPointPath, discovery: result.0)
         } catch {
             errorMessage = error.localizedDescription
         }
 
         isScanning = false
+    }
+
+    private func validateManualEntryPoint(
+        _ path: String,
+        discovery: MobileAppManifestGenerator.Discovery
+    ) {
+        guard !discovery.entryPoints.contains(where: { $0.path == path }),
+              !path.isEmpty else {
+            manualEntryPointIsValid = false
+            return
+        }
+        let url = root.appendingPathComponent(path)
+        if url.lastPathComponent == "main.swift" {
+            manualEntryPointIsValid = true
+            return
+        }
+        guard let source = try? String(contentsOf: url, encoding: .utf8) else {
+            manualEntryPointIsValid = false
+            return
+        }
+        manualEntryPointIsValid = source.range(
+            of: #"(?m)^\\s*@(?:main|UIApplicationMain)\\b"#,
+            options: .regularExpression
+        ) != nil
     }
 
     private func saveManifest() {
