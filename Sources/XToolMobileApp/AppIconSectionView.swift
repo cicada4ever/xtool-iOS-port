@@ -146,7 +146,7 @@ private struct AppIconSlotView: View {
 
             if isPreparing {
                 ProgressView("Preparing icon…")
-                    .controlSize(.regular)
+                    .controlSize(.small)
             }
             if !errorMessage.isEmpty {
                 Text(errorMessage)
