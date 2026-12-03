@@ -294,7 +294,7 @@ struct IDEGitHubView: View {
                     Task { await client.loadRepositories() }
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .frame(width: 32, height: 32)
+                        .frame(width: 44, height: 44)
                 }
                 .modifier(GitHubGlassButtonModifier())
                 .disabled(client.loadingRepositories || client.busy)
