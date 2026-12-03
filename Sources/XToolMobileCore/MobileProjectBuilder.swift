@@ -494,7 +494,7 @@ public enum MobileProjectBuilder {
                 var totalIconFiles = 0
                 for (label, variantFiles, filenames) in variants {
                     guard variantFiles.isEmpty == filenames.isEmpty else {
-                        throw MobileProjectBuildError.invalid("The \\(label) icon assets are incomplete")
+                        throw MobileProjectBuildError.invalid("The \(label) icon assets are incomplete")
                     }
                     guard !filenames.isEmpty else { continue }
                     let available = Set(
@@ -507,7 +507,7 @@ public enum MobileProjectBuilder {
                               $0.lowercased().hasSuffix(".png") &&
                               available.contains($0)
                           }) else {
-                        throw MobileProjectBuildError.invalid("The \\(label) icon filenames are invalid")
+                        throw MobileProjectBuildError.invalid("The \(label) icon filenames are invalid")
                     }
                     totalIconFiles += variantFiles.count
                 }
@@ -518,8 +518,8 @@ public enum MobileProjectBuilder {
                 files.append(contentsOf: appIcon.darkFiles)
                 files.append(contentsOf: appIcon.tintedFiles)
                 report(
-                    "Embedding app icon variants: primary \\(appIcon.iconFileNames.count), " +
-                    "dark \\(appIcon.darkIconFileNames.count), tinted \\(appIcon.tintedIconFileNames.count)"
+                    "Embedding app icon variants: primary \(appIcon.iconFileNames.count), " +
+                    "dark \(appIcon.darkIconFileNames.count), tinted \(appIcon.tintedIconFileNames.count)"
                 )
             }
 
