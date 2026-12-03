@@ -34,7 +34,11 @@ enum SwiftUISourcePreview {
             throw MobileProjectBuildError.invalid("The project source folder could not be scanned.")
         }
 
-        let viewPattern = #"(?m)^[ \t]*(?:public[ \t]+|private[ \t]+|final[ \t]+)*(?:struct|class)[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*:[^{\n]*\bView\b"#
+        let viewPattern = [
+            #"(?:public[ \\t]+|private[ \\t]+|final[ \\t]+)*"#,
+            #"(?:struct|class)[ \\t]+([A-Za-z_][A-Za-z0-9_]*)[ \\t]*:"#,
+            #"[^{\\n]*\\bView\\b"#
+        ].joined()
         let bodyPattern = #"\bvar[ \t]+body[ \t]*:[ \t]*some[ \t]+View[ \t]*\{"#
         let expression = try NSRegularExpression(pattern: viewPattern)
         let bodyExpression = try NSRegularExpression(pattern: bodyPattern)
