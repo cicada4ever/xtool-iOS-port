@@ -272,7 +272,16 @@ extension IPABuilderView {
 
     @ToolbarContentBuilder
     private var workspaceToolbar: some ToolbarContent {
-        ToolbarItem(placement: .navigationBarTrailing) {
+        ToolbarItemGroup(placement: .navigationBarTrailing) {
+            if selectedTab == .project {
+                Button {
+                    showingProjectCreation = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("Create project")
+            }
+
             Menu {
                 Button {
                     showingGitHubAccount = true
@@ -285,8 +294,7 @@ extension IPABuilderView {
                     Label("Settings", systemImage: "gearshape")
                 }
             } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.title3)
+                Image(systemName: "ellipsis")
             }
             .accessibilityLabel("Settings and account")
         }
@@ -294,12 +302,6 @@ extension IPABuilderView {
 
     private var appearanceWorkspace: some View {
         Form {
-            Section {
-                SwiftUISourcePreviewView(projectRoot: selectedProject?.root)
-                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
-                    .listRowBackground(Color.clear)
-            }
-
             appDetailsSection
             appIconSection
         }
