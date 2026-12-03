@@ -429,7 +429,11 @@ public enum MobileAppManifestGenerator {
         }
         let suffix = String(source[annotation.upperBound...])
         if let type = firstCapture(
-            #"(?s)^\s*(?:(?:@[A-Za-z_][A-Za-z0-9_.]*(?:\([^)]*\))?)\s*)*(?:(?:public|open|final)\s+)*(?:struct|class|enum)\s+([A-Za-z_][A-Za-z0-9_]*)"#,
+            #"""
+            (?sx)^\s*(?:(?:@[A-Za-z_][A-Za-z0-9_.]*(?:\([^)]*\))?)\s*)*
+            (?:(?:public|open|final)\s+)*(?:struct|class|enum)\s+
+            ([A-Za-z_][A-Za-z0-9_]*)
+            """#,
             in: suffix
         ) {
             return sanitizeName(type, fallback: "App")
