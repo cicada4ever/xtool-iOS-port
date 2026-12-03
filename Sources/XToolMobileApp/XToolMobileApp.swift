@@ -111,6 +111,9 @@ private struct IPABuilderView: View {
         Double(completedSteps) / Double(max(totalSteps, 1))
     }
 
+}
+
+extension IPABuilderView {
     var body: some View {
         WorkspaceTabContainer(
             selection: $selectedTab,
@@ -499,6 +502,9 @@ private struct IPABuilderView: View {
         }
     }
 
+}
+
+extension IPABuilderView {
     private func loadProjects() {
         do {
             savedProjects = try MobileProjectLibraryStore.load()
