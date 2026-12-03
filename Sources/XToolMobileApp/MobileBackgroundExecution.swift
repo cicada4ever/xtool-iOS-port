@@ -116,7 +116,9 @@ final class MobileBackgroundExecution {
 
                 self.activeWorker = Task { @MainActor in
                     do {
+                        try Task.checkCancellation()
                         try await operation()
+                        try Task.checkCancellation()
                         task.setTaskCompleted(success: true)
                         self.activeTask = nil
                         self.activeWorker = nil
@@ -174,7 +176,9 @@ final class MobileBackgroundExecution {
         }
 
         let worker = Task { @MainActor in
+            try Task.checkCancellation()
             try await operation()
+            try Task.checkCancellation()
         }
         handle.set(worker)
         try await worker.value
