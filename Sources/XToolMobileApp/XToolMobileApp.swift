@@ -748,14 +748,18 @@ extension IPABuilderView {
     }
 
     private func buildProjectIPA() async {
-        await MobileBackgroundExecution.shared.perform(
+        do {
+            try await MobileBackgroundExecution.shared.perform(
             title: "Building IPA",
             subtitle: selectedProjectRecord?.name ?? "XTool",
             onExpiration: {
                 projectBuildProgress?.cancel()
             }
-        ) {
-            await buildProjectIPAWork()
+            ) {
+                await buildProjectIPAWork()
+            }
+        } catch {
+            appendLog("Background build could not start: \(error.localizedDescription)")
         }
     }
 
