@@ -89,6 +89,23 @@ struct IDEGitHubView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    Image(systemName: "chevron.left.forwardslash.chevron.right")
+                        .font(.title2)
+                        .foregroundStyle(.tint)
+                        .frame(width: 42, height: 42)
+                        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Import a project")
+                            .font(.headline)
+                        Text("Your selected branch is saved locally and can be refreshed before each build.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(14)
+                .modifier(GitHubGlassCardModifier())
+
                 repositoryCard
 
                 if client.account.isEmpty {
@@ -121,7 +138,7 @@ struct IDEGitHubView: View {
         }
         .scrollIndicators(.hidden)
         .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle("GitHub")
+        .navigationTitle("Choose Repository")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -626,5 +643,26 @@ private struct GitHubAccountSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+
+struct IDEGitHubAccountView: View {
+    @ObservedObject var client: IDEGitHubClient
+    @Environment(\\.dismiss) private var dismiss
+    @State private var showingAccount = true
+    @State private var personalToken = ""
+
+    var body: some View {
+        GitHubAccountSheet(
+            client: client,
+            isPresented: $showingAccount,
+            personalToken: $personalToken
+        )
+        .onChange(of: showingAccount) { isPresented in
+            if !isPresented {
+                dismiss()
+            }
+        }
     }
 }
