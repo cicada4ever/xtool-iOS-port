@@ -37,7 +37,8 @@ public enum MobileProjectBuilder {
         isCancelled: @escaping @Sendable () -> Bool = { false },
         appIcon: MobileAppIconAssets? = nil,
         appName: String? = nil,
-        appVersion: String? = nil
+        appVersion: String? = nil,
+        buildDirectoryName: String? = nil
     ) throws -> MobileProjectBuildOutput {
         let fm = FileManager.default
         let manifest = try MobileAppManifest.load(from: project.root)
@@ -82,7 +83,18 @@ public enum MobileProjectBuilder {
         }
 
         // Each attempt owns its outputs. A failed job cannot reuse yesterday's object or IPA.
-        let work = outputDirectory.appendingPathComponent("\(manifest.name)-\(UUID().uuidString)", isDirectory: true)
+        let workName = buildDirectoryName ?? "\(manifest.name)-\(UUID().uuidString)"
+        guard !workName.isEmpty,
+              !workName.contains("/"),
+              !workName.contains("\\"),
+              workName != ".",
+              workName != ".." else {
+            throw MobileProjectBuildError.invalid("Invalid build folder name")
+        }
+        let work = outputDirectory.appendingPathComponent(workName, isDirectory: true)
+        guard !fm.fileExists(atPath: work.path) else {
+            throw MobileProjectBuildError.invalid("Build folder already exists: \(workName)")
+        }
         let modules = work.appendingPathComponent("Modules", isDirectory: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
