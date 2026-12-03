@@ -97,7 +97,7 @@ public enum MobileAppManifestGenerator {
     /// a small App wrapper around a conventional root SwiftUI view.
     /// Returns nil when a manifest already exists.
     @discardableResult
-    public static func createIfMissing(in root: URL) throws -> URL? {
+    public static func createIfMissing(in root: URL, appName: String? = nil) throws -> URL? {
         let manifestURL = root.appendingPathComponent(MobileAppManifest.filename)
         guard !FileManager.default.fileExists(atPath: manifestURL.path) else {
             return nil
@@ -160,8 +160,14 @@ public enum MobileAppManifestGenerator {
             discovery: discovery,
             configuration: Configuration(
                 entryPointPath: entryPoint.path,
-                appName: discovery.projectName,
-                bundleIdentifier: discovery.suggestedBundleIdentifier,
+                appName: appName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+                    ? appName!
+                    : discovery.projectName,
+                bundleIdentifier: Self.suggestedBundleIdentifier(
+                    for: appName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+                        ? appName!
+                        : discovery.projectName
+                ),
                 deploymentTarget: "16.0",
                 targetName: entryPoint.typeName
             )
@@ -342,6 +348,17 @@ public enum MobileAppManifestGenerator {
         }
         try data.write(to: manifestURL, options: .atomic)
         return manifestURL
+    }
+
+    private static func suggestedBundleIdentifier(for appName: String) -> String {
+        let component = appName.lowercased()
+            .replacingOccurrences(of: "_", with: "-")
+            .components(separatedBy: CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-.").inverted)
+            .joined(separator: "-")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-."))
+
+        let safe = component.isEmpty ? "myapp" : component
+        return "com.example.\\(safe)"
     }
 
     private static func suggestedRootView(
