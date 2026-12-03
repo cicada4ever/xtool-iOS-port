@@ -15,8 +15,6 @@ private struct PreviewGlassButtonModifier: ViewModifier {
 /// A separate workspace for inspecting an application's SwiftUI interface.
 /// It deliberately does not call the IPA build pipeline.
 struct PreviewCanvasView: View {
-    let onContinue: () -> Void
-
     @State private var appearance = PreviewCanvasAppearance.system
     @State private var orientation = PreviewCanvasOrientation.portrait
     @State private var isShowingFullScreen = false
@@ -24,13 +22,8 @@ struct PreviewCanvasView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Preview")
-                        .font(.headline)
-                    Text("STEP 3 OF 4")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
+                Text("Preview")
+                    .font(.headline)
 
                 Spacer(minLength: 8)
 
@@ -52,14 +45,6 @@ struct PreviewCanvasView: View {
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            Button(action: onContinue) {
-                Label("Continue to Build", systemImage: "arrow.right")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
         }
         .background(Color(uiColor: .systemBackground))
         .animation(.easeInOut(duration: 0.2), value: appearance)
