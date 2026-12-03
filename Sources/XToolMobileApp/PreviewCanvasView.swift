@@ -92,9 +92,12 @@ private enum PreviewCanvasAppearance: CaseIterable {
     }
 }
 
-private enum PreviewCanvasOrientation {
+private enum PreviewCanvasOrientation: CaseIterable, Identifiable {
     case portrait
     case landscape
+    case ipad
+
+    var id: Self { self }
 
     var symbolName: String {
         switch self {
@@ -111,6 +114,8 @@ private enum PreviewCanvasOrientation {
             "Portrait"
         case .landscape:
             "Landscape"
+        case .ipad:
+            "iPad"
         }
     }
 
@@ -120,6 +125,8 @@ private enum PreviewCanvasOrientation {
             0.46
         case .landscape:
             2.17
+        case .ipad:
+            0.72
         }
     }
 }
@@ -144,10 +151,25 @@ private struct PreviewCanvasControls: View {
             .accessibilityLabel("Preview appearance: \(appearance.title)")
             .accessibilityHint("Cycles between System, Light, and Dark.")
 
-            HStack(spacing: 4) {
-                orientationButton(.portrait)
-                orientationButton(.landscape)
+            Menu {
+                ForEach(PreviewCanvasOrientation.allCases) { selection in
+                    Button {
+                        orientation = selection
+                    } label: {
+                        if orientation == selection {
+                            Label(selection.title, systemImage: "checkmark")
+                        } else {
+                            Label(selection.title, systemImage: selection.symbolName)
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: orientation.symbolName)
+                    .frame(width: 31, height: 31)
             }
+            .modifier(PreviewGlassButtonModifier())
+            .controlSize(.small)
+            .accessibilityLabel("Preview device: \\(orientation.title)")
 
             if showsFullScreenButton {
                 Button {
@@ -163,19 +185,6 @@ private struct PreviewCanvasControls: View {
         }
     }
 
-    private func orientationButton(_ selection: PreviewCanvasOrientation) -> some View {
-        Button {
-            orientation = selection
-        } label: {
-            Image(systemName: selection.symbolName)
-                .frame(width: 31, height: 31)
-        }
-        .modifier(PreviewGlassButtonModifier())
-        .controlSize(.small)
-        .tint(orientation == selection ? Color.accentColor : Color.secondary)
-        .accessibilityLabel("\(selection.title) preview")
-        .accessibilityAddTraits(orientation == selection ? .isSelected : [])
-    }
 }
 
 private struct PreviewCanvasViewport: View {
