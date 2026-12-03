@@ -41,13 +41,13 @@ public struct MobileAppIconAssets: Sendable {
     }
 
     public init(
-        primary: MobileAppIconAssets,
+        primary: MobileAppIconAssets?,
         dark: MobileAppIconAssets?,
         tinted: MobileAppIconAssets?
     ) {
         self.init(
-            files: primary.files,
-            iconFileNames: primary.iconFileNames,
+            files: primary?.files ?? [],
+            iconFileNames: primary?.iconFileNames ?? [],
             darkFiles: dark?.files ?? [],
             darkIconFileNames: dark?.iconFileNames ?? [],
             tintedFiles: tinted?.files ?? [],
