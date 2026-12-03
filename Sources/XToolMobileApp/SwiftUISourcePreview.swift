@@ -543,22 +543,35 @@ private struct StaticSwiftUIView: View {
     @ViewBuilder
     private func render(_ node: SwiftUIPreviewNode) -> some View {
         switch node.kind {
+        case "VStack", "HStack", "LazyVStack", "LazyHStack", "ZStack",
+             "ScrollView", "List", "Form", "Section", "NavigationStack",
+             "NavigationView", "NavigationSplitView", "Group", "GeometryReader",
+             "Grid", "LazyVGrid", "LazyHGrid", "ForEach", "TabView":
+            renderContainer(node)
+        case "Text", "Image", "Label", "Empty":
+            renderBasic(node)
+        case "Button", "NavigationLink", "Link", "Menu", "Toggle", "TextField",
+             "SecureField", "Slider", "Stepper", "ProgressView", "DisclosureGroup":
+            renderControl(node)
+        case "Spacer", "Divider", "Rectangle", "RoundedRectangle", "Circle",
+             "Capsule", "Ellipse", "Color":
+            renderShape(node)
+        default:
+            renderUnknown(node)
+        }
+    }
+
+    @ViewBuilder
+    private func renderContainer(_ node: SwiftUIPreviewNode) -> some View {
+        switch node.kind {
         case "VStack", "LazyVStack", "Form":
-            VStack(alignment: .leading, spacing: node.spacing) {
-                children(node)
-            }
+            VStack(alignment: .leading, spacing: node.spacing) { children(node) }
         case "HStack", "LazyHStack":
-            HStack(spacing: node.spacing) {
-                children(node)
-            }
+            HStack(spacing: node.spacing) { children(node) }
         case "ZStack":
-            ZStack {
-                children(node)
-            }
+            ZStack { children(node) }
         case "ScrollView", "List":
-            VStack(alignment: .leading, spacing: 8) {
-                children(node)
-            }
+            VStack(alignment: .leading, spacing: 8) { children(node) }
         case "Section":
             VStack(alignment: .leading, spacing: 7) {
                 if !node.title.isEmpty {
@@ -569,27 +582,34 @@ private struct StaticSwiftUIView: View {
                 children(node)
             }
             .padding(.vertical, 5)
-        case "NavigationStack", "NavigationView", "NavigationSplitView", "Group",
-             "GeometryReader", "Grid", "LazyVGrid", "LazyHGrid", "ForEach":
-            VStack(alignment: .leading, spacing: 10) {
-                children(node)
-            }
         case "TabView":
-            VStack(alignment: .leading, spacing: 10) {
-                children(node)
-                Divider()
-                HStack {
-                    ForEach(Array(node.children.enumerated()), id: \.offset) { row in
-                        VStack(spacing: 3) {
-                            Image(systemName: "circle")
-                            Text(row.element.title.isEmpty ? "Tab \(row.offset + 1)" : row.element.title)
-                                .font(.caption2)
-                        }
-                        .frame(maxWidth: .infinity)
+            tabContainer(node)
+        default:
+            VStack(alignment: .leading, spacing: 10) { children(node) }
+        }
+    }
+
+    private func tabContainer(_ node: SwiftUIPreviewNode) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            children(node)
+            Divider()
+            HStack {
+                ForEach(Array(node.children.enumerated()), id: \\.offset) { row in
+                    VStack(spacing: 3) {
+                        Image(systemName: "circle")
+                        Text(row.element.title.isEmpty ? "Tab \\(row.offset + 1)" : row.element.title)
+                            .font(.caption2)
                     }
+                    .frame(maxWidth: .infinity)
                 }
-                .foregroundStyle(.secondary)
             }
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private func renderBasic(_ node: SwiftUIPreviewNode) -> some View {
+        switch node.kind {
         case "Text":
             Text(node.title)
                 .font(.body)
@@ -601,6 +621,16 @@ private struct StaticSwiftUIView: View {
         case "Label":
             Label(node.title, systemImage: node.symbol.isEmpty ? "circle" : node.symbol)
                 .font(.body)
+        default:
+            Label(node.title, systemImage: node.symbol)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private func renderControl(_ node: SwiftUIPreviewNode) -> some View {
+        switch node.kind {
         case "Button", "NavigationLink", "Link":
             Button {} label: {
                 HStack(spacing: 7) {
@@ -615,8 +645,11 @@ private struct StaticSwiftUIView: View {
             Menu {
                 children(node)
             } label: {
-                Label(node.title.isEmpty ? "Menu" : node.title, systemImage: node.symbol.isEmpty ? "ellipsis" : node.symbol)
-                    .frame(maxWidth: .infinity)
+                Label(
+                    node.title.isEmpty ? "Menu" : node.title,
+                    systemImage: node.symbol.isEmpty ? "ellipsis" : node.symbol
+                )
+                .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
         case "Toggle":
@@ -634,6 +667,16 @@ private struct StaticSwiftUIView: View {
                 .disabled(true)
         case "ProgressView":
             ProgressView()
+        default:
+            DisclosureGroup(node.title.isEmpty ? "Details" : node.title) {
+                children(node)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func renderShape(_ node: SwiftUIPreviewNode) -> some View {
+        switch node.kind {
         case "Spacer":
             Spacer(minLength: 10)
         case "Divider":
@@ -641,33 +684,31 @@ private struct StaticSwiftUIView: View {
         case "Rectangle":
             Rectangle().fill(Color.secondary.opacity(0.15)).frame(height: 32)
         case "RoundedRectangle":
-            RoundedRectangle(cornerRadius: 12).fill(Color.secondary.opacity(0.15)).frame(height: 48)
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.secondary.opacity(0.15))
+                .frame(height: 48)
         case "Circle":
             Circle().fill(Color.accentColor.opacity(0.18)).frame(width: 42, height: 42)
         case "Capsule":
             Capsule().fill(Color.accentColor.opacity(0.18)).frame(height: 24)
         case "Ellipse":
             Ellipse().fill(Color.accentColor.opacity(0.18)).frame(width: 58, height: 34)
-        case "Color":
-            RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.18)).frame(height: 32)
-        case "DisclosureGroup":
-            DisclosureGroup(node.title.isEmpty ? "Details" : node.title) {
-                children(node)
-            }
-        case "Empty":
-            Label(node.title, systemImage: node.symbol)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
         default:
-            VStack(alignment: .leading, spacing: 8) {
-                Text(node.title.isEmpty ? node.kind : node.title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                children(node)
-            }
-            .padding(8)
-            .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color.accentColor.opacity(0.18))
+                .frame(height: 32)
         }
+    }
+
+    private func renderUnknown(_ node: SwiftUIPreviewNode) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(node.title.isEmpty ? node.kind : node.title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            children(node)
+        }
+        .padding(8)
+        .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
     }
 
     @ViewBuilder
