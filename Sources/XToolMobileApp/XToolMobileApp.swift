@@ -417,7 +417,6 @@ extension IPABuilderView {
                         hasBuildManifest ? "Edit project configuration" : "Complete project setup",
                         systemImage: "doc.badge.gearshape"
                     )
-                    .font(.footnote)
                 }
                 .disabled(isPreparingManifest)
 
