@@ -152,9 +152,6 @@ struct IDEGitHubView: View {
                         .accessibilityLabel("Refresh repositories")
                     }
 
-                    TextField("Search repositories", text: $repositorySearch)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
                 }
 
                 if client.loadingRepositories && client.repositories.isEmpty {
@@ -210,6 +207,7 @@ struct IDEGitHubView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
+        .searchable(text: $repositorySearch, prompt: "Search repositories")
         .navigationTitle("Choose Repository")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
