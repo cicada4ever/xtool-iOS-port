@@ -103,23 +103,12 @@ struct BuildActionSection: View {
 
             Button(action: onBuild) {
                 Label(isBuilding ? "Building IPA…" : "Build IPA", systemImage: "hammer.fill")
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .modifier(ProminentGlassButtonModifier())
-            .controlSize(.large)
+            .buttonStyle(.borderedProminent)
+            .controlSize(.regular)
             .disabled(isDisabled)
         }
         .padding(.vertical, 8)
-    }
-}
-
-private struct ProminentGlassButtonModifier: ViewModifier {
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.buttonStyle(.glassProminent)
-        } else {
-            content.buttonStyle(.borderedProminent)
-        }
     }
 }
