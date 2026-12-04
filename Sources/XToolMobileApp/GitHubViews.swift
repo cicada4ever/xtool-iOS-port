@@ -153,7 +153,13 @@ struct IDEGitHubView: View {
                     }
                 } else if filteredRepositories.isEmpty {
                     Section {
-                        ContentUnavailableView.search(text: repositorySearch)
+                        Label("No repositories found", systemImage: "tray")
+                            .foregroundStyle(.secondary)
+                        Text(repositorySearch.isEmpty
+                             ? "No repositories are available for this account."
+                             : "Try a different search.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                 } else {
                     Section {
