@@ -202,7 +202,11 @@ struct IDEGitHubView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .searchable(text: $repositorySearch, prompt: "Search repositories")
+        .searchable(
+            text: $repositorySearch,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: "Search repositories"
+        )
         .navigationTitle("Choose Repository")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
