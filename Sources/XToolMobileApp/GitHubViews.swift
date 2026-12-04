@@ -83,7 +83,7 @@ struct IDEGitHubView: View {
                 .padding(.vertical, 4)
             }
 
-            Section("Repository") {
+            Section {
                 TextField("owner/repository or GitHub URL", text: $repository)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -106,6 +106,8 @@ struct IDEGitHubView: View {
                         branch = value
                     }
                 }
+            } header: {
+                Text("Repository")
             } footer: {
                 Text("Public repositories work without connecting an account.")
             }
@@ -182,22 +184,26 @@ struct IDEGitHubView: View {
             }
 
             if !client.lastError.isEmpty {
-                Section("GitHub") {
+                Section {
                     Label(client.lastError, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
+                } header: {
+                    Text("GitHub")
                 }
             }
 
             if !client.credentialWarning.isEmpty {
-                Section("Account") {
+                Section {
                     Label(client.credentialWarning, systemImage: "lock.fill")
                         .font(.footnote)
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
+                } header: {
+                    Text("Account")
                 }
             }
         }
