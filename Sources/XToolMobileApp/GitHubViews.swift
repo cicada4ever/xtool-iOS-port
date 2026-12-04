@@ -1,17 +1,6 @@
 import SwiftUI
 import UIKit
 
-private struct GitHubGlassButtonModifier: ViewModifier {
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.buttonStyle(.glass)
-        } else {
-            content.buttonStyle(.bordered)
-        }
-    }
-}
-
 private struct GitHubProminentGlassButtonModifier: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
