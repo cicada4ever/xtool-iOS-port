@@ -75,70 +75,150 @@ struct IDEGitHubView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 12) {
+        Form {
+            Section {
+                Label {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Import a project")
+                            .font(.body.weight(.semibold))
+                        Text("Choose a repository and branch. The source is saved locally and can be refreshed before each build.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } icon: {
                     Image(systemName: "chevron.left.forwardslash.chevron.right")
                         .font(.title2)
                         .foregroundStyle(.tint)
-                        .frame(width: 42, height: 42)
-                        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Import a project")
-                            .font(.headline)
-                        Text("Your selected branch is saved locally and can be refreshed before each build.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+            }
+
+            Section("Repository") {
+                TextField("owner/repository or GitHub URL", text: $repository)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .submitLabel(.done)
+
+                if !usesListedRepository {
+                    TextField("Branch (optional)", text: $branch)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.done)
+                } else if !client.branches.isEmpty {
+                    Picker("Branch", selection: $client.selectedBranch) {
+                        ForEach(client.branches, id: \.self) { value in
+                            Text(value).tag(value)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .onChange(of: client.selectedBranch) { value in
+                        branch = value
                     }
                 }
-                .padding(14)
-                .modifier(GitHubCardSurfaceModifier())
+            } footer: {
+                Text("Public repositories work without connecting an account.")
+            }
 
-                repositoryCard
+            if client.account.isEmpty {
+                Section {
+                    Button {
+                        showingAccountSheet = true
+                    } label: {
+                        Label("Connect GitHub account", systemImage: "person.crop.circle.badge.plus")
+                    }
+                } footer: {
+                    Text("Connect to browse private repositories and your GitHub repository list.")
+                }
+            } else {
+                Section {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Your repositories")
+                                .font(.body.weight(.semibold))
+                            Text("@\(client.account)")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button {
+                            Task { await client.loadRepositories() }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(client.loadingRepositories || client.busy)
+                        .accessibilityLabel("Refresh repositories")
+                    }
 
-                if client.account.isEmpty {
-                    connectCard
+                    TextField("Search repositories", text: $repositorySearch)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+
+                if client.loadingRepositories && client.repositories.isEmpty {
+                    Section {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text("Loading repositories")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } else if filteredRepositories.isEmpty {
+                    Section {
+                        ContentUnavailableView.search(text: repositorySearch)
+                    }
                 } else {
-                    repositoriesCard
+                    Section {
+                        ForEach(filteredRepositories) { item in
+                            repositoryRow(item)
+                        }
+                    }
                 }
 
-                if !client.lastError.isEmpty {
-                    messageCard(
-                        client.lastError,
-                        symbol: "exclamationmark.triangle.fill",
-                        tint: .orange
-                    )
-                }
-
-                if !client.credentialWarning.isEmpty {
-                    messageCard(
-                        client.credentialWarning,
-                        symbol: "lock.fill",
-                        tint: .orange
-                    )
+                if client.loadingBranches {
+                    Section {
+                        HStack(spacing: 9) {
+                            ProgressView()
+                            Text("Loading branches")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 16)
-            .frame(maxWidth: 700)
-            .frame(maxWidth: .infinity)
+
+            if !client.lastError.isEmpty {
+                Section("GitHub") {
+                    Label(client.lastError, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+            }
+
+            if !client.credentialWarning.isEmpty {
+                Section("Account") {
+                    Label(client.credentialWarning, systemImage: "lock.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+            }
         }
-        .scrollIndicators(.hidden)
-        .background(Color(uiColor: .systemGroupedBackground))
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Choose Repository")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItem(placement: .navigationBarLeading) {
                 Button {
                     showingAccountSheet = true
                 } label: {
                     Image(systemName: client.account.isEmpty ? "person.crop.circle" : "person.crop.circle.badge.checkmark")
-                        .font(.system(size: 17, weight: .medium))
-                        .frame(width: 34, height: 34)
-                        .contentShape(Rectangle())
                 }
-                .modifier(GitHubGlassButtonModifier())
                 .accessibilityLabel(client.account.isEmpty ? "Connect GitHub account" : "GitHub account settings")
             }
         }
@@ -163,215 +243,12 @@ struct IDEGitHubView: View {
         }
     }
 
-    private var repositoryCard: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            HStack(spacing: 8) {
-                Image(systemName: "chevron.left.forwardslash.chevron.right")
-                    .foregroundStyle(.secondary)
-                Text("Repository")
-                    .font(.subheadline.weight(.semibold))
-                Spacer(minLength: 0)
-                if usesListedRepository, !client.branches.isEmpty {
-                    Menu {
-                        ForEach(client.branches, id: \.self) { value in
-                            Button {
-                                withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
-                                    client.selectedBranch = value
-                                    branch = value
-                                }
-                            } label: {
-                                if client.selectedBranch == value {
-                                    Label(value, systemImage: "checkmark")
-                                } else {
-                                    Text(value)
-                                }
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Text(client.selectedBranch)
-                                .lineLimit(1)
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.caption2.weight(.semibold))
-                        }
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                    }
-                }
-            }
-
-            HStack(spacing: 10) {
-                Image(systemName: "link")
-                    .font(.subheadline)
-                    .foregroundStyle(.tertiary)
-                TextField("owner/repository or GitHub URL", text: $repository)
-                    .font(.subheadline)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .textFieldStyle(.plain)
-                    .submitLabel(.done)
-            }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-
-            if !usesListedRepository {
-                HStack(spacing: 10) {
-                    Image(systemName: "arrow.triangle.branch")
-                        .font(.subheadline)
-                        .foregroundStyle(.tertiary)
-                    TextField("Branch (optional)", text: $branch)
-                        .font(.subheadline)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .textFieldStyle(.plain)
-                }
-                .padding(.horizontal, 12)
-                .frame(minHeight: 40)
-                .background(
-                Color(uiColor: .secondarySystemGroupedBackground),
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-            )
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-
-            Text("Public repositories work without connecting an account.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding(14)
-        .modifier(GitHubCardSurfaceModifier())
-    }
-
-    private var connectCard: some View {
-        Button {
-            showingAccountSheet = true
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "person.crop.circle.badge.plus")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 34, height: 34)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Connect GitHub")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text("Browse your repositories and private projects.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.leading)
-                }
-
-                Spacer(minLength: 4)
-
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(14)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .modifier(GitHubCardSurfaceModifier())
-    }
-
-    private var repositoriesCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Your repositories")
-                        .font(.subheadline.weight(.semibold))
-                    Text("@\(client.account)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                Button {
-                    Task { await client.loadRepositories() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .frame(width: 44, height: 44)
-                }
-                .modifier(GitHubGlassButtonModifier())
-                .disabled(client.loadingRepositories || client.busy)
-                .accessibilityLabel("Refresh repositories")
-            }
-
-            HStack(spacing: 9) {
-                Image(systemName: "magnifyingglass")
-                    .font(.subheadline)
-                    .foregroundStyle(.tertiary)
-                TextField("Search repositories", text: $repositorySearch)
-                    .font(.subheadline)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .textFieldStyle(.plain)
-            }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 40)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-            if client.loadingRepositories && client.repositories.isEmpty {
-                HStack(spacing: 9) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text("Loading repositories")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, minHeight: 66)
-                .transition(.opacity)
-            } else if filteredRepositories.isEmpty {
-                VStack(spacing: 7) {
-                    Image(systemName: "folder")
-                        .font(.title2)
-                        .foregroundStyle(.tertiary)
-                    Text("No repositories")
-                        .font(.subheadline.weight(.medium))
-                    Text(repositorySearch.isEmpty ? "No repositories are available for this account." : "Try a different search.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 18)
-                .transition(.opacity)
-            } else {
-                VStack(spacing: 3) {
-                    ForEach(filteredRepositories) { item in
-                        repositoryRow(item)
-                    }
-                }
-                .transition(.opacity)
-            }
-
-            if client.loadingBranches {
-                HStack(spacing: 8) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text("Loading branches")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.top, 2)
-            }
-        }
-        .padding(14)
-        .modifier(GitHubCardSurfaceModifier())
-    }
-
     private func repositoryRow(_ item: IDEGitHubClient.Repository) -> some View {
         let isSelected = client.selectedRepository == item.fullName
 
         return Button {
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                repository = item.fullName
-                branch = item.defaultBranch
-            }
+            repository = item.fullName
+            branch = item.defaultBranch
             client.selectRepositoryImmediately(
                 item.fullName,
                 defaultBranch: item.defaultBranch
@@ -383,61 +260,36 @@ struct IDEGitHubView: View {
                 )
             }
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Image(systemName: item.isPrivate ? "lock.fill" : "chevron.left.forwardslash.chevron.right")
-                    .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .frame(width: 22)
+                    .frame(width: 20)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.fullName)
-                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     if !item.description.isEmpty {
                         Text(item.description)
-                            .font(.caption)
+                            .font(.footnote)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                 }
 
-                Spacer(minLength: 4)
+                Spacer(minLength: 8)
 
                 if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.body)
+                    Image(systemName: "checkmark")
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(.tint)
-                        .transition(.scale.combined(with: .opacity))
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .background {
-                if isSelected {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.accentColor.opacity(0.10))
-                }
-            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private func messageCard(_ message: String, symbol: String, tint: Color) -> some View {
-        HStack(alignment: .top, spacing: 9) {
-            Image(systemName: symbol)
-                .foregroundStyle(tint)
-            Text(message)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(13)
-        .modifier(GitHubCardSurfaceModifier(cornerRadius: 15))
     }
 
     private var importActionBar: some View {
@@ -460,7 +312,6 @@ struct IDEGitHubView: View {
                     } else {
                         HStack(spacing: 8) {
                             ProgressView()
-                                .controlSize(.small)
                             Text(client.status)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -469,36 +320,27 @@ struct IDEGitHubView: View {
                         }
                     }
                 }
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
 
                 Button("Cancel import", role: .cancel) {
                     client.cancel()
                 }
-                .font(.caption)
+                .font(.footnote)
                 .frame(maxWidth: .infinity, alignment: .trailing)
-                .transition(.opacity)
             }
 
             Button(action: importRepository) {
-                HStack(spacing: 8) {
-                    if client.busy {
-                        ProgressView()
-                            .tint(.white)
-                    } else {
-                        Image(systemName: "arrow.down.circle.fill")
-                    }
-                    Text(client.busy ? "Importing…" : "Import project")
-                }
-                .frame(maxWidth: .infinity, minHeight: 22)
+                Label(client.busy ? "Importing…" : "Import project",
+                      systemImage: client.busy ? "arrow.triangle.2.circlepath" : "arrow.down.circle")
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .modifier(GitHubProminentGlassButtonModifier())
+            .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .disabled(client.busy || !canImport)
         }
         .padding(.horizontal, 16)
-        .padding(.top, 10)
+        .padding(.top, 8)
         .padding(.bottom, 8)
-        .background(.regularMaterial)
+        .background(.bar)
         .animation(.easeInOut(duration: 0.22), value: client.busy)
         .animation(.easeInOut(duration: 0.18), value: client.downloadCompleted)
     }
