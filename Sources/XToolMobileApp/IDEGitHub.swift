@@ -78,7 +78,6 @@ final class IDEGitHubClient: ObservableObject {
         let files: [String: Baseline]
         let commitMessage: String?
         let commitDate: String?
-        let commitURL: String?
     }
 
     struct Repository: Identifiable, Hashable {
@@ -549,15 +548,13 @@ final class IDEGitHubClient: ObservableObject {
             let commitMessage = details["message"] as? String
             let committer = details["committer"] as? [String: Any]
             let commitDate = committer?["date"] as? String
-            let commitURL = commitObject["html_url"] as? String
             let metadata = Checkout(
                 repository: repository,
                 branch: branch,
                 commit: commitSHA,
                 files: next,
                 commitMessage: commitMessage,
-                commitDate: commitDate,
-                commitURL: commitURL
+                commitDate: commitDate
             )
             let metadataURL = root.appendingPathComponent(".xtool/github.json")
             try fm.createDirectory(at: metadataURL.deletingLastPathComponent(), withIntermediateDirectories: true)
