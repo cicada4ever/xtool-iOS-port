@@ -82,33 +82,33 @@ struct BuildActionSection: View {
     let onBuild: () -> Void
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             if isBuilding {
-                VStack(spacing: 8) {
-                    ProgressView(value: progress)
-                    HStack {
-                        Text(phase.isEmpty ? "Starting build…" : phase)
-                            .lineLimit(2)
-                        Spacer()
-                        Text("\(completedSteps)/\(max(totalSteps, 1))")
-                            .monospacedDigit()
-                    }
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                ProgressView(value: progress)
 
-                    Button("Cancel build", role: .destructive, action: onCancel)
-                        .font(.footnote)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(phase.isEmpty ? "Starting build…" : phase)
+                        .lineLimit(2)
+                    Spacer(minLength: 12)
+                    Text("\(completedSteps)/\(max(totalSteps, 1))")
+                        .monospacedDigit()
                 }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+
+                Button("Cancel Build", role: .destructive, action: onCancel)
+                    .frame(minHeight: 44)
             }
 
             Button(action: onBuild) {
-                Label(isBuilding ? "Building IPA…" : "Build IPA", systemImage: "hammer.fill")
+                Text(isBuilding ? "Building IPA…" : "Build IPA")
                     .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.borderedProminent)
-            .controlSize(.regular)
+            .controlSize(.large)
             .disabled(isDisabled)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 4)
     }
 }
