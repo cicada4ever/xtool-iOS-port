@@ -2,7 +2,7 @@
 
 **Branch:** `main`  
 **Baseline:** iOS 16 minimum deployment target; iOS 18 modern SwiftUI `Tab` API; iOS 26 Liquid Glass enhancements with native fallback.  
-**Status:** Plan approved for implementation; no runtime/build verification claimed.
+**Status:** Implementation in progress; plan committed before implementation. No runtime/build verification claimed.
 
 ## 1. Product direction
 
@@ -25,9 +25,11 @@ Core requirements:
 - Consolidate the three root tabs under one shared navigation shell so the navigation title and common toolbar have one stable owner. The current root tabs do not push independent detail routes; secondary flows already use their own modal navigation stacks.
 - Keep the current title hierarchy: Projects, Appearance and Build; use an inline title only for temporary gated/secondary states.
 - Define one reusable toolbar composition and shared action identities.
-- On iOS 26, coordinate the glass toolbar shapes with `GlassEffectContainer`, a shared `Namespace`, unique `glassEffectID` values and `matchedGeometry` transitions. The always-present menu action retains identity; tab-specific actions materialize/morph without changing their meaning or jumping to unrelated positions.
-- Let the system render native toolbar and tab-bar materials. Do not draw a custom tab bar or stack extra glass backgrounds.
-- For iOS 16–25, use the same item ordering and hit areas with system toolbar/button styling and no unsupported glass APIs.
+- Keep one shared native `ToolbarItemGroup` in the shared `NavigationStack`. Preserve the same menu action and placement across tabs; tab-specific actions update in that same toolbar group.
+- On iOS 26, rely first on the system's native toolbar grouping, scroll-edge behavior and navigation-transition morphing. Do not draw a custom glass toolbar or add a second glass layer to system toolbar buttons.
+- Use `GlassEffectContainer`, `glassEffectID` and `matchedGeometry` only for custom glass views outside system navigation, when no native toolbar/tab component can provide the needed effect.
+- Tab selection is not the same as a pushed navigation transition; verify the actual cross-tab toolbar update on iOS 26 hardware and do not claim a matched morph unless it is observed. Keep tab selection native and do not add a competing custom transition.
+- For iOS 16–25, use the same item ordering and semantic actions with native toolbar/button styling and no unsupported glass APIs.
 
 ### B. Projects tab
 **Pages/states:** Projects grid, Projects list, empty library, project card/row, New Project sheet, delete confirmation.
@@ -134,7 +136,7 @@ Audit and unify all file importers, photo pickers, sheets, menus, context menus,
 ### Navigation and transitions
 - One shared root navigation owner for the three top-level tabs; modal subflows keep independent `NavigationStack` instances.
 - Reusable toolbar actions with shared labels, placements, accessibility and animation identity.
-- iOS 26: `GlassEffectContainer` with one shared namespace and unique IDs for persistent/interchanging glass actions; use `matchedGeometry` for close morphs and `materialize` for distant insertions. Keep the system tab bar native.
+- iOS 26: use the native `NavigationStack` toolbar behavior and native TabView. Only custom, non-system glass views should use `GlassEffectContainer`, stable IDs and matched/materialize transitions.
 - Keep system-native transitions and avoid custom view movement that competes with system navigation.
 - Earlier iOS: identical toolbar semantics and layout using supported native styles, without Liquid Glass.
 
