@@ -45,9 +45,10 @@ struct ProjectRequiredWorkspaceView: View {
 
             Button(action: onOpenProject) {
                 Label("Go to Project", systemImage: "arrow.left")
-                    .frame(minWidth: 170)
+                    .frame(minWidth: 170, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
+            .controlSize(.regular)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(28)
