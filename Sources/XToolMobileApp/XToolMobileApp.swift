@@ -432,7 +432,7 @@ extension IPABuilderView {
                     if !sourceRefreshMessage.isEmpty {
                         Text(sourceRefreshMessage)
                             .font(.footnote)
-                            .foregroundStyle(sourceRefreshMessage.localizedCaseInsensitiveContains("failed") ? .red : .secondary)
+                            .foregroundStyle(sourceRefreshMessage.localizedCaseInsensitiveContains("failed") ? Color.red : Color.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -445,6 +445,8 @@ extension IPABuilderView {
                     Button("Refresh Source") {
                         Task { await refreshSelectedProjectSource() }
                     }
+                    .frame(minHeight: 44)
+                    .buttonStyle(.bordered)
                     .disabled(isRefreshingSource || isBuildingProject || githubClient.busy)
                 }
             }
@@ -472,7 +474,8 @@ extension IPABuilderView {
             )
             latestSourceCheckout = IDEGitHubClient.checkout(in: record.sourceRoot)
             sourceRefreshMessage = githubClient.status
-            appendLog("Source refreshed: \(repository) · \(latestSourceCheckout?.commit.prefix(8) ?? "unknown")")
+            let shortCommit = latestSourceCheckout.map { String($0.commit.prefix(8)) } ?? "unknown"
+            appendLog("Source refreshed: \(repository) · \(shortCommit)")
         } catch {
             sourceRefreshMessage = "Refresh failed: \(error.localizedDescription)"
             appendLog("Source refresh failed: \(error.localizedDescription)")
