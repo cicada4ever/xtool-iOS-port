@@ -50,16 +50,20 @@ struct ProjectCreationView: View {
                             HStack(spacing: 10) {
                                 PhotosPicker(selection: $selectedPhoto, matching: .images) {
                                     Label("Photos", systemImage: "photo")
+                                        .frame(minHeight: 44)
                                 }
-                                .font(.footnote)
+                                .buttonStyle(.bordered)
+                                .controlSize(.regular)
+
                                 Button {
                                     showingIconImporter = true
                                 } label: {
                                     Label("Files", systemImage: "folder")
+                                        .frame(minHeight: 44)
                                 }
-                                .font(.footnote)
+                                .buttonStyle(.bordered)
+                                .controlSize(.regular)
                             }
-                            .buttonStyle(.borderless)
                         }
                         Spacer(minLength: 0)
                     }
@@ -206,11 +210,9 @@ struct ProjectLibraryHomeView: View {
                 List {
                     ForEach(projects) { project in
                         projectRow(project)
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
                     }
                 }
-                .listStyle(.plain)
+                .listStyle(.insetGrouped)
             }
         }
         .confirmationDialog(
@@ -248,9 +250,10 @@ struct ProjectLibraryHomeView: View {
             }
             Button(action: onCreate) {
                 Label("Create your first project", systemImage: "plus")
-                    .frame(minWidth: 210)
+                    .frame(minWidth: 210, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
+            .controlSize(.regular)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(28)
@@ -282,12 +285,11 @@ struct ProjectLibraryHomeView: View {
                 .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, minHeight: 144, alignment: .leading)
-            .padding(13)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 19, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 19, style: .continuous)
-                    .stroke(Color(uiColor: .separator).opacity(0.55), lineWidth: 0.5)
-            }
+            .padding(14)
+            .background(
+                Color(uiColor: .secondarySystemGroupedBackground),
+                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            )
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -323,8 +325,8 @@ struct ProjectLibraryHomeView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.tertiary)
             }
-            .padding(11)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .frame(minHeight: 56)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
