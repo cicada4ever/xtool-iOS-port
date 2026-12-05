@@ -66,12 +66,12 @@ final class IDEGitHubClient: ObservableObject {
     @Published private(set) var downloadCompleted = 0
     @Published private(set) var importedProjectURL: URL?
 
-    struct Baseline: Codable, Hashable {
+    struct Baseline: Codable, Hashable, Sendable {
         let sha: String
         let hash: String
     }
 
-    struct Checkout: Codable, Hashable {
+    struct Checkout: Codable, Hashable, Sendable {
         let repository: String
         let branch: String
         let commit: String
