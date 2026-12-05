@@ -110,6 +110,7 @@ private struct AppIconSlotView: View {
                 if assets != nil {
                     Button("Reset", role: .destructive, action: reset)
                         .font(.caption)
+                        .frame(minHeight: 44)
                         .disabled(isBuildingProject || isPreparing)
                 }
             }
