@@ -70,29 +70,157 @@ enum MobileProjectLibraryStore {
     }
 
     static func load() throws -> [SavedMobileProject] {
-        let indexURL = try indexFileURL()
-        guard FileManager.default.fileExists(atPath: indexURL.path) else { return [] }
+        let fileManager = FileManager.default
+        let primaryURL = try indexFileURL()
+        let legacyURL = try legacyIndexFileURL()
+
+        // Prefer the library index stored beside the project folders. This keeps
+        // project metadata with the user Documents data rather than relying only
+        // on the separate Application Support directory.
+        if let projects = try readIndex(at: primaryURL) {
+            return projects.sorted { $0.lastOpenedAt > $1.lastOpenedAt }
+        }
+
+        // Migrate installations created by earlier XTool versions.
+        if let projects = try readIndex(at: legacyURL) {
+            try save(projects)
+            return projects.sorted { $0.lastOpenedAt > $1.lastOpenedAt }
+        }
+
+        // If an index was lost or damaged, recover projects from per-project
+        // manifests without modifying or deleting their source/build contents.
+        let recovered = try recoverProjectsFromDisk()
+        if !recovered.isEmpty {
+            try save(recovered)
+        } else if fileManager.fileExists(atPath: primaryURL.path)
+                    || fileManager.fileExists(atPath: legacyURL.path) {
+            throw MobileProjectBuildError.invalid(
+                "The project library index could not be read. Project folders were left untouched."
+            )
+        }
+        return recovered.sorted { $0.lastOpenedAt > $1.lastOpenedAt }
+    }
+
+    static func save(_ projects: [SavedMobileProject]) throws {
+        let fileManager = FileManager.default
+        let directory = try projectsDirectory()
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+
+        // Each project has its own recovery record, so a missing library index
+        // cannot make all projects disappear from the UI.
+        for project in projects {
+            try fileManager.createDirectory(
+                at: project.containerURL,
+                withIntermediateDirectories: true
+            )
+            let metadataURL = projectMetadataURL(for: project)
+            try encoder.encode(project).write(to: metadataURL, options: .atomic)
+        }
+
+        let data = try encoder.encode(LibraryIndex(projects: projects))
+        let primaryURL = try indexFileURL()
+        try fileManager.createDirectory(
+            at: primaryURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try data.write(to: primaryURL, options: .atomic)
+
+        // Keep the previous location in sync during the migration window.
+        // Failure of this secondary copy must not invalidate the primary save.
+        if let legacyURL = try? legacyIndexFileURL() {
+            try? fileManager.createDirectory(
+                at: legacyURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try? data.write(to: legacyURL, options: .atomic)
+        }
+    }
+
+    private static func readIndex(at url: URL) throws -> [SavedMobileProject]? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         let index = try JSONDecoder().decode(
             LibraryIndex.self,
-            from: Data(contentsOf: indexURL)
+            from: Data(contentsOf: url)
         )
         guard index.schemaVersion == 1 else {
             throw MobileProjectBuildError.invalid("Unsupported project library version.")
         }
-        return index.projects
-            .filter { FileManager.default.fileExists(atPath: $0.sourceRootPath) }
-            .sorted { $0.lastOpenedAt > $1.lastOpenedAt }
+        return index.projects.filter {
+            FileManager.default.fileExists(atPath: $0.containerPath)
+                || FileManager.default.fileExists(atPath: $0.sourceRootPath)
+        }
     }
 
-    static func save(_ projects: [SavedMobileProject]) throws {
-        let url = try indexFileURL()
-        try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(),
-            withIntermediateDirectories: true
+    private static func recoverProjectsFromDisk() throws -> [SavedMobileProject] {
+        let fileManager = FileManager.default
+        let directory = try projectsDirectory()
+        guard fileManager.fileExists(atPath: directory.path) else { return [] }
+
+        let folders = try fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.isDirectoryKey, .creationDateKey],
+            options: [.skipsHiddenFiles]
         )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(LibraryIndex(projects: projects)).write(to: url, options: .atomic)
+
+        var recovered: [SavedMobileProject] = []
+        for folder in folders {
+            guard (try? folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+                  let id = UUID(uuidString: folder.lastPathComponent) else { continue }
+
+            let metadataURL = folder.appendingPathComponent("Project.json")
+            if let data = try? Data(contentsOf: metadataURL),
+               let project = try? JSONDecoder().decode(SavedMobileProject.self, from: data),
+               project.id == id {
+                recovered.append(project)
+                continue
+            }
+
+            // Best-effort migration for older project folders that predate
+            // per-project manifests. Never remove or rewrite their source files.
+            let source = folder.appendingPathComponent("Source", isDirectory: true)
+            guard fileManager.fileExists(atPath: source.path) else { continue }
+
+            let checkout = IDEGitHubClient.checkout(in: source)
+            let sourceType: SavedProjectSource = checkout == nil ? .files : .github
+            let attributes = try? fileManager.attributesOfItem(atPath: folder.path)
+            let created = attributes?[.creationDate] as? Date ?? Date()
+            let name = inferredProjectName(at: source)
+            let project = SavedMobileProject(
+                id: id,
+                name: name,
+                description: "",
+                source: sourceType,
+                sourceRootPath: source.path,
+                containerPath: folder.path,
+                repository: checkout?.repository,
+                branch: checkout?.branch,
+                primaryIconPath: nil,
+                darkIconPath: nil,
+                tintedIconPath: nil,
+                createdAt: created,
+                lastOpenedAt: created
+            )
+            recovered.append(project)
+        }
+        return recovered.sorted { $0.lastOpenedAt > $1.lastOpenedAt }
+    }
+
+    private static func inferredProjectName(at source: URL) -> String {
+        let manifestURL = source.appendingPathComponent("xtool-mobile.json")
+        if let data = try? Data(contentsOf: manifestURL),
+           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let name = object["name"] as? String,
+           !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return name
+        }
+        return source.lastPathComponent
+    }
+
+    private static func projectMetadataURL(for project: SavedMobileProject) -> URL {
+        project.containerURL.appendingPathComponent("Project.json")
     }
 
     static func create(
@@ -269,6 +397,10 @@ enum MobileProjectLibraryStore {
     }
 
     private static func indexFileURL() throws -> URL {
+        try projectsDirectory().appendingPathComponent("XToolProjectLibrary.json")
+    }
+
+    private static func legacyIndexFileURL() throws -> URL {
         let base = try FileManager.default.url(
             for: .applicationSupportDirectory,
             in: .userDomainMask,
