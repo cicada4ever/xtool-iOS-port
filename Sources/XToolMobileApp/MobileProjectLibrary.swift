@@ -77,12 +77,12 @@ enum MobileProjectLibraryStore {
         // Prefer the library index stored beside the project folders. This keeps
         // project metadata with the user Documents data rather than relying only
         // on the separate Application Support directory.
-        if let projects = try readIndex(at: primaryURL) {
+        if let projects = try? readIndex(at: primaryURL) {
             return projects.sorted { $0.lastOpenedAt > $1.lastOpenedAt }
         }
 
         // Migrate installations created by earlier XTool versions.
-        if let projects = try readIndex(at: legacyURL) {
+        if let projects = try? readIndex(at: legacyURL) {
             try save(projects)
             return projects.sorted { $0.lastOpenedAt > $1.lastOpenedAt }
         }
