@@ -78,13 +78,14 @@ enum MobileProjectLibraryStore {
         // project metadata with the user Documents data rather than relying only
         // on the separate Application Support directory.
         if let projects = try? readIndex(at: primaryURL) {
-            return projects.sorted { $0.lastOpenedAt > $1.lastOpenedAt }
+            return try reconcileWithDisk(projects)
+                .sorted { $0.lastOpenedAt > $1.lastOpenedAt }
         }
 
         // Migrate installations created by earlier XTool versions.
         if let projects = try? readIndex(at: legacyURL) {
-            try save(projects)
-            return projects.sorted { $0.lastOpenedAt > $1.lastOpenedAt }
+            return try reconcileWithDisk(projects)
+                .sorted { $0.lastOpenedAt > $1.lastOpenedAt }
         }
 
         // If an index was lost or damaged, recover projects from per-project
@@ -137,6 +138,28 @@ enum MobileProjectLibraryStore {
             )
             try? data.write(to: legacyURL, options: .atomic)
         }
+    }
+
+    private static func reconcileWithDisk(
+        _ indexedProjects: [SavedMobileProject]
+    ) throws -> [SavedMobileProject] {
+        var projectsByID = Dictionary(
+            indexedProjects.map { ($0.id, $0) },
+            uniquingKeysWith: { _, latest in latest }
+        )
+        let recovered = try recoverProjectsFromDisk()
+        var didRecover = false
+        for project in recovered where projectsByID[project.id] == nil {
+            projectsByID[project.id] = project
+            didRecover = true
+        }
+
+        let projects = Array(projectsByID.values)
+            .sorted { $0.lastOpenedAt > $1.lastOpenedAt }
+        if didRecover {
+            try save(projects)
+        }
+        return projects
     }
 
     private static func readIndex(at url: URL) throws -> [SavedMobileProject]? {
