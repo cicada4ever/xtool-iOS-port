@@ -48,6 +48,9 @@ private struct IPABuilderView: View {
     @State private var isBuildingProject = false
     @State private var projectBuildProgress: MobileBuildProgress?
     @State private var latestIPA: URL?
+    @State private var latestSourceCheckout: IDEGitHubClient.Checkout?
+    @State private var isRefreshingSource = false
+    @State private var sourceRefreshMessage = ""
     @State private var previousBuildLog: MobileRecoveredBuildLog?
     @State private var logLines: [String] = ["XTool is ready."]
     @State private var buildPhase = ""
@@ -272,7 +275,7 @@ extension IPABuilderView {
 
     @ToolbarContentBuilder
     private var workspaceToolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .navigationBarTrailing) {
+        ToolbarItem(placement: .navigationBarTrailing) {
             Menu {
                 Button {
                     showingGitHubAccount = true
@@ -286,15 +289,27 @@ extension IPABuilderView {
                 }
             } label: {
                 Image(systemName: "ellipsis")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .tint(.primary)
             .accessibilityLabel("Settings and account")
+        }
 
-            if selectedTab == .project {
+        if selectedTab == .project {
+            ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
                     showingProjectCreation = true
                 } label: {
                     Image(systemName: "plus")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .tint(.primary)
                 .accessibilityLabel("Create project")
             }
         }
@@ -313,6 +328,7 @@ extension IPABuilderView {
     private var buildWorkspace: some View {
         Form {
             projectAndBuildEnvironmentSection
+            sourceControlSection
 
             Section("Build") {
                 BuildActionSection(
@@ -353,6 +369,114 @@ extension IPABuilderView {
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Build")
         .navigationBarTitleDisplayMode(.large)
+    }
+
+    private var sourceControlSection: some View {
+        Group {
+            if let record = selectedProjectRecord,
+               record.source == .github,
+               let checkout = latestSourceCheckout {
+                Section("Source Control") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Latest commit")
+                            .font(.subheadline.weight(.semibold))
+
+                        if let message = checkout.commitMessage, !message.isEmpty {
+                            Text(message)
+                                .font(.body)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        HStack(spacing: 8) {
+                            Text(String(checkout.commit.prefix(8)))
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            if let date = checkout.commitDate,
+                               let parsed = ISO8601DateFormatter().date(from: date) {
+                                Text(parsed, style: .date)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+
+                        Text("\(checkout.repository) · \(checkout.branch)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .padding(.vertical, 4)
+
+                    HStack {
+                        Spacer()
+                        Button {
+                            Task { await refreshSelectedProjectSource() }
+                        } label: {
+                            Group {
+                                if isRefreshingSource {
+                                    HStack(spacing: 8) {
+                                        ProgressView()
+                                        Text("Refreshing…")
+                                    }
+                                } else {
+                                    Text("Refresh Source")
+                                }
+                            }
+                            .frame(minWidth: 132, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(isRefreshingSource || isBuildingProject || githubClient.busy)
+                    }
+
+                    if !sourceRefreshMessage.isEmpty {
+                        Text(sourceRefreshMessage)
+                            .font(.footnote)
+                            .foregroundStyle(sourceRefreshMessage.localizedCaseInsensitiveContains("failed") ? .red : .secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            } else if let record = selectedProjectRecord, record.source == .github {
+                Section("Source Control") {
+                    Text("GitHub commit information is not available for this project.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+
+                    Button("Refresh Source") {
+                        Task { await refreshSelectedProjectSource() }
+                    }
+                    .disabled(isRefreshingSource || isBuildingProject || githubClient.busy)
+                }
+            }
+        }
+    }
+
+    private func refreshSelectedProjectSource() async {
+        guard let record = selectedProjectRecord,
+              record.source == .github,
+              let repository = record.repository,
+              !repository.isEmpty else {
+            sourceRefreshMessage = "This project does not have a GitHub source."
+            return
+        }
+
+        isRefreshingSource = true
+        sourceRefreshMessage = "Checking GitHub for changes…"
+        defer { isRefreshingSource = false }
+
+        do {
+            try await githubClient.refreshSavedProject(
+                repository: repository,
+                branch: record.branch ?? "main",
+                root: record.sourceRoot
+            )
+            latestSourceCheckout = IDEGitHubClient.checkout(in: record.sourceRoot)
+            sourceRefreshMessage = githubClient.status
+            appendLog("Source refreshed: \(repository) · \(latestSourceCheckout?.commit.prefix(8) ?? "unknown")")
+        } catch {
+            sourceRefreshMessage = "Refresh failed: \(error.localizedDescription)"
+            appendLog("Source refresh failed: \(error.localizedDescription)")
+        }
     }
 
     private var projectAndBuildEnvironmentSection: some View {
@@ -487,20 +611,33 @@ extension IPABuilderView {
     private var outputSection: some View {
         Section("Output") {
             if let latestIPA {
-                Label("IPA ready to export", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                VStack(alignment: .leading, spacing: 13) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("IPA ready to export")
+                            .font(.headline)
+                        Spacer()
+                        Text("Ready")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.green)
+                    }
 
-                Text(latestIPA.lastPathComponent)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .textSelection(.enabled)
+                    Divider()
 
-                ShareLink(item: latestIPA) {
-                    Label("Export IPA", systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(latestIPA.lastPathComponent)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .textSelection(.enabled)
+
+                    ShareLink(item: latestIPA) {
+                        Text("Export IPA")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.regular)
                 }
-                .buttonStyle(.borderedProminent)
+                .padding(.vertical, 4)
             }
         }
     }
@@ -596,6 +733,10 @@ extension IPABuilderView {
         versionMinor = 0
         versionPatch = 0
         latestIPA = nil
+        latestSourceCheckout = record.source == .github
+            ? IDEGitHubClient.checkout(in: record.sourceRoot)
+            : nil
+        sourceRefreshMessage = ""
         let primaryIconDirectory = MobileProjectLibraryStore.iconDirectory(for: record, slot: .primary)
         appIconAssets = AppIconSelection.restore(
             from: primaryIconDirectory,
@@ -745,6 +886,7 @@ extension IPABuilderView {
             branch: record.branch ?? "main",
             root: project.root
         )
+        latestSourceCheckout = IDEGitHubClient.checkout(in: project.root)
         appendLog("GitHub source is up to date.")
     }
 
