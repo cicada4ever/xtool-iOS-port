@@ -3,17 +3,6 @@ import PhotosUI
 import UIKit
 import XToolMobileCore
 
-private struct CompactGlassButtonModifier: ViewModifier {
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.buttonStyle(.glass)
-        } else {
-            content.buttonStyle(.bordered)
-        }
-    }
-}
-
 struct AppIconSectionView: View {
     @Binding var appIconAssets: MobileAppIconAssets?
     @Binding var darkAppIconAssets: MobileAppIconAssets?
@@ -130,7 +119,7 @@ private struct AppIconSlotView: View {
                     Label("Photos", systemImage: "photo")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .modifier(CompactGlassButtonModifier())
+                .buttonStyle(.bordered)
                 .controlSize(.regular)
 
                 Button {
@@ -139,7 +128,7 @@ private struct AppIconSlotView: View {
                     Label("Files", systemImage: "folder")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .modifier(CompactGlassButtonModifier())
+                .buttonStyle(.bordered)
                 .controlSize(.regular)
             }
             .disabled(isBuildingProject || isPreparing)
