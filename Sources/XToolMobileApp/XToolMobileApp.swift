@@ -120,36 +120,32 @@ private struct IPABuilderView: View {
 
 extension IPABuilderView {
     var body: some View {
-        WorkspaceTabContainer(
-            selection: $selectedTab,
-            project: {
-                NavigationStack {
+        NavigationStack {
+            WorkspaceTabContainer(
+                selection: $selectedTab,
+                project: {
                     ProjectLibraryHomeView(
                         projects: savedProjects,
                         onCreate: { showingProjectCreation = true },
                         onOpen: openProject,
                         onDelete: deleteProject
                     )
-                    .toolbar { workspaceToolbar }
-                }
-            },
-            appearance: {
-                NavigationStack {
+                },
+                appearance: {
                     gatedWorkspace(title: "Appearance") {
                         appearanceWorkspace
                     }
-                    .toolbar { workspaceToolbar }
-                }
-            },
-            build: {
-                NavigationStack {
+                },
+                build: {
                     gatedWorkspace(title: "Build") {
                         buildWorkspace
                     }
-                    .toolbar { workspaceToolbar }
                 }
-            }
-        )
+            )
+            .navigationTitle(selectedTab.title)
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar { workspaceToolbar }
+        }
         .preferredColorScheme(preferredColorScheme)
         .onChange(of: appName) { newName in
             updateSelectedProjectName(newName)
@@ -275,7 +271,7 @@ extension IPABuilderView {
 
     @ToolbarContentBuilder
     private var workspaceToolbar: some ToolbarContent {
-        ToolbarItem(placement: .navigationBarTrailing) {
+        ToolbarItemGroup(placement: .navigationBarTrailing) {
             Menu {
                 Button {
                     showingGitHubAccount = true
@@ -289,27 +285,15 @@ extension IPABuilderView {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
             }
-            .tint(.primary)
             .accessibilityLabel("Settings and account")
-        }
 
-        if selectedTab == .project {
-            ToolbarItem(placement: .navigationBarTrailing) {
+            if selectedTab == .project {
                 Button {
                     showingProjectCreation = true
                 } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
                 }
-                .tint(.primary)
                 .accessibilityLabel("Create project")
             }
         }
@@ -321,8 +305,6 @@ extension IPABuilderView {
             appIconSection
         }
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Appearance")
-        .navigationBarTitleDisplayMode(.large)
     }
 
     private var buildWorkspace: some View {
@@ -367,8 +349,6 @@ extension IPABuilderView {
             )
         }
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Build")
-        .navigationBarTitleDisplayMode(.large)
     }
 
     private var sourceControlSection: some View {
@@ -579,12 +559,8 @@ extension IPABuilderView {
             ProjectRequiredWorkspaceView {
                 selectedTab = .project
             }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
         } else {
             content()
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.large)
         }
     }
 
