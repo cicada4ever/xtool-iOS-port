@@ -82,6 +82,7 @@ struct WorkspaceSettingsView: View {
             Section("Account") {
                 Button(action: onOpenGitHubAccount) {
                     Label("GitHub account", systemImage: "chevron.left.forwardslash.chevron.right")
+                        .frame(minHeight: 44)
                 }
                 Text("Connect a GitHub account to browse private repositories and refresh saved projects.")
                     .font(.caption)
