@@ -106,7 +106,7 @@ struct BuildActionSection: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .controlSize(.regular)
             .disabled(isDisabled)
         }
         .padding(.vertical, 4)
