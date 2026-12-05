@@ -3,6 +3,7 @@ import UIKit
 
 struct WorkspaceSettingsView: View {
     let projects: [SavedMobileProject]
+    @Environment(\.dismiss) private var dismiss
     let onOpenGitHubAccount: () -> Void
 
     @AppStorage("xtool.interface.appearance") private var appearance = "system"
@@ -122,6 +123,11 @@ struct WorkspaceSettingsView: View {
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { dismiss() }
+            }
+        }
         .confirmationDialog(
             "Delete all saved build folders?",
             isPresented: $showingBuildCleanupConfirmation,
@@ -169,6 +175,7 @@ struct WorkspaceSettingsView: View {
 
 struct BuildHistoryView: View {
     let project: SavedMobileProject
+    @Environment(\.dismiss) private var dismiss
 
     @State private var selectedBuild: URL?
     @State private var showingDetails = false
@@ -226,6 +233,11 @@ struct BuildHistoryView: View {
         }
         .navigationTitle("Builds")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { dismiss() }
+            }
+        }
         .sheet(isPresented: $showingDetails) {
             if let selectedBuild {
                 NavigationStack {
