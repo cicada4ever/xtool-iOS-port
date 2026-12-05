@@ -89,7 +89,7 @@ final class IDEGitHubClient: ObservableObject {
         var id: String { fullName }
     }
 
-    static func checkout(in root: URL) -> Checkout? {
+    nonisolated static func checkout(in root: URL) -> Checkout? {
         (try? Data(contentsOf: root.appendingPathComponent(".xtool/github.json")))
             .flatMap { try? JSONDecoder().decode(Checkout.self, from: $0) }
     }
