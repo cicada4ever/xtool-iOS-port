@@ -1,29 +1,6 @@
 import SwiftUI
 import UIKit
 
-private struct GitHubProminentGlassButtonModifier: ViewModifier {
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.buttonStyle(.glassProminent)
-        } else {
-            content.buttonStyle(.borderedProminent)
-        }
-    }
-}
-
-private struct GitHubCardSurfaceModifier: ViewModifier {
-    var cornerRadius: CGFloat = 16
-
-    func body(content: Content) -> some View {
-        content
-            .background(
-                Color(uiColor: .secondarySystemGroupedBackground),
-                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            )
-    }
-}
-
 struct IDEGitHubView: View {
     let onOpen: @MainActor (URL) -> Void
     @ObservedObject var client: IDEGitHubClient
@@ -382,49 +359,40 @@ private struct GitHubAccountSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 18) {
+            Form {
                 if !client.account.isEmpty {
-                    HStack(spacing: 12) {
-                        Image(systemName: "person.crop.circle.fill")
-                            .font(.largeTitle)
-                            .foregroundStyle(.secondary)
-                        VStack(alignment: .leading, spacing: 3) {
+                    Section {
+                        LabeledContent("Status") {
                             Text("Connected")
-                                .font(.headline)
+                                .foregroundStyle(.green)
+                        }
+                        LabeledContent("Account") {
                             Text("@\(client.account)")
-                                .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
-                        Spacer()
-                        Image(systemName: "checkmark.seal.fill")
-                            .foregroundStyle(.green)
+                        Button("Sign Out", role: .destructive) {
+                            client.logout()
+                            isPresented = false
+                        }
+                        .frame(minHeight: 44)
+                    } header: {
+                        Text("GitHub Account")
+                    } footer: {
+                        Text("Your GitHub connection is stored securely in the iOS Keychain.")
                     }
-                    .padding(14)
-                    .modifier(GitHubCardSurfaceModifier())
-
-                    Button(role: .destructive) {
-                        client.logout()
-                        isPresented = false
-                    } label: {
-                        Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
                 } else {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Connect your GitHub account")
-                            .font(.headline)
+                    Section {
                         Text(
-                            "Use a fine-grained personal access token with repository Contents " +
-                            "read access. Your token is stored in the iOS Keychain."
+                            "Use a fine-grained personal access token with repository Contents read access. " +
+                            "XTool stores the token in the iOS Keychain."
                         )
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
 
                         SecureField("Personal access token", text: $personalToken)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                            .textFieldStyle(.roundedBorder)
+                            .textContentType(.password)
 
                         Button {
                             Task {
@@ -436,35 +404,46 @@ private struct GitHubAccountSheet: View {
                                 }
                             }
                         } label: {
-                            HStack {
+                            HStack(spacing: 8) {
                                 if client.busy {
                                     ProgressView()
                                 }
                                 Text(client.busy ? "Connecting…" : "Connect GitHub")
                             }
-                            .frame(maxWidth: .infinity)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                         }
-                        .modifier(GitHubProminentGlassButtonModifier())
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.regular)
                         .disabled(
                             client.busy ||
                             personalToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         )
+                    } header: {
+                        Text("Connect GitHub")
+                    } footer: {
+                        Text("The token is used to browse repositories and refresh saved project sources. Your password is not accepted.")
                     }
-                    .padding(16)
-                    .modifier(GitHubCardSurfaceModifier())
                 }
 
                 if !client.lastError.isEmpty {
-                    Text(client.lastError)
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
+                    Section("Connection Error") {
+                        Text(client.lastError)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                            .textSelection(.enabled)
+                    }
                 }
 
-                Spacer(minLength: 0)
+                if !client.credentialWarning.isEmpty {
+                    Section("Security") {
+                        Text(client.credentialWarning)
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                            .textSelection(.enabled)
+                    }
+                }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(Color(uiColor: .systemGroupedBackground))
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("GitHub Account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -478,7 +457,6 @@ private struct GitHubAccountSheet: View {
         .presentationDetents([.medium, .large])
     }
 }
-
 
 struct IDEGitHubAccountView: View {
     @ObservedObject var client: IDEGitHubClient
