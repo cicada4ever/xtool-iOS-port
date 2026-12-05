@@ -213,7 +213,6 @@ struct ProjectLibraryHomeView: View {
                 .listStyle(.plain)
             }
         }
-        .navigationTitle("Projects")
         .confirmationDialog(
             "Delete this project?",
             isPresented: $showingDeleteConfirmation,
