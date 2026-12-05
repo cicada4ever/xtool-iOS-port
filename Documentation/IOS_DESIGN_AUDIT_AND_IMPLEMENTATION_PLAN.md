@@ -2,7 +2,7 @@
 
 **Branch:** `main`  
 **Baseline:** iOS 16 minimum deployment target; iOS 18 modern SwiftUI `Tab` API; iOS 26 Liquid Glass enhancements with native fallback.  
-**Status:** Implementation in progress; plan committed before implementation. No runtime/build verification claimed.
+**Status:** Initial application-wide source implementation pass committed. iOS build, simulator/device screenshots, and iOS 26 tab-transition verification are still pending.
 
 ## 1. Product direction
 
@@ -196,3 +196,30 @@ References:
 - https://developer.apple.com/documentation/swiftui/glasseffecttransition
 - https://developer.apple.com/design/human-interface-guidelines/materials
 - https://developer.apple.com/design/human-interface-guidelines/tab-bars
+
+
+## 7. Implementation pass committed
+
+The following source changes have been made on `main` after the plan was committed:
+
+- Main workspace now has one shared `NavigationStack`, with the native `TabView` inside it. Projects, Appearance and Build use one dynamic navigation title and one shared toolbar owner.
+- Shared toolbar controls use native system toolbar styles. No custom glass is applied to system toolbar items. Programmatic tab changes animate; actual iOS 26 cross-tab toolbar behavior remains a device-verification item.
+- Project creation actions, project grid/list surfaces and touch targets were standardized. The list uses the native inset-grouped list presentation. The list's swipe-to-delete and context-menu delete continue to use the existing confirmation.
+- Appearance remains limited to Application Details and App Icons. Icon source buttons use standard bordered controls rather than custom content-layer glass. The version sheet uses Cancel/Done actions and a 44-point version row.
+- GitHub account was converted from nested custom cards into a native Form with connected/disconnected, token, security and error states. Repository selection remains a native Form with search, branch picker, selectable rows and a regular-size import action.
+- Build project and environment information are separate sections. Build and Export actions use regular native prominent button styles. Build logs and build-detail logs now use semantic adaptive surfaces and system text colors instead of fixed black panels and RGB text colors.
+- Settings now has a Done action, native settings sections and a safe conditional link construction. Build History uses a native NavigationLink push into Build Detail instead of presenting a second sheet. Build Detail uses grouped sections for logs, notes and artifacts.
+- System sheet flows continue to use their own NavigationStacks where a separate modal navigation context is required.
+- Project-store, compiler, build, GitHub synchronization and Keychain logic were not intentionally changed in this UI sweep.
+
+### Source-level review completed
+
+A final pattern review of all 14 `Sources/XToolMobileApp` Swift files found no custom Liquid Glass modifiers or manually created glass surfaces, no fixed RGB text palettes in the reviewed UI files, and no force-unwrapped URL construction in the reviewed UI files. This is a textual source review, not a compiler or accessibility audit.
+
+### Verification still required
+
+- Compile with the project package's iOS 16 deployment baseline.
+- Test iOS 16/17 legacy tabs, iOS 18+ modern tabs, and iOS 26 native Liquid Glass toolbar behavior.
+- Verify tab switching visually on iOS 26; a shared NavigationStack/toolbar is implemented, but a tab-selection change must not be described as a matched-geometry morph until observed.
+- Test iPhone portrait/landscape, iPad, large Dynamic Type, VoiceOver, Light/Dark appearance, keyboard/safe areas, loading/error/empty flows and destructive confirmations.
+- Smoke-test project persistence, GitHub incremental refresh, build, build history and IPA export to confirm that UI changes did not alter those workflows.
