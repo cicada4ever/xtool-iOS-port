@@ -12,7 +12,7 @@ struct BuildLogSection: View {
                     LazyVStack(alignment: .leading, spacing: 5) {
                         ForEach(Array(lines.suffix(450).enumerated()), id: \.offset) { row in
                             Text(row.element.isEmpty ? " " : row.element)
-                                .font(.system(size: 11, weight: .regular, design: .monospaced))
+                                .font(.system(.footnote, design: .monospaced))
                                 .foregroundStyle(color(for: row.element))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .textSelection(.enabled)
@@ -21,12 +21,12 @@ struct BuildLogSection: View {
                     }
                     .padding(12)
                 }
-                .frame(height: 330)
-                .background(Color.black, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .stroke(Color.white.opacity(0.10), lineWidth: 0.7)
-                }
+                .frame(minHeight: 180, maxHeight: 320)
+                .padding(10)
+                .background(
+                    Color(uiColor: .tertiarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                )
                 .onAppear {
                     let last = min(lines.count, 450) - 1
                     if last >= 0 { proxy.scrollTo(last, anchor: .bottom) }
@@ -45,11 +45,13 @@ struct BuildLogSection: View {
                 Button("Clear visible log") {
                     lines.removeAll()
                 }
-                .font(.footnote)
+                .frame(minHeight: 44)
+                .buttonStyle(.borderless)
                 Spacer()
                 if hasPreviousReport {
                     Button("Previous report", action: onPreviousReport)
-                        .font(.footnote)
+                        .frame(minHeight: 44)
+                        .buttonStyle(.borderless)
                 }
             }
         }
@@ -58,16 +60,16 @@ struct BuildLogSection: View {
     private func color(for line: String) -> Color {
         let value = line.lowercased()
         if value.contains("error") || value.contains("failed") || value.contains("fatal") {
-            return Color(red: 1, green: 0.34, blue: 0.36)
+            return .red
         }
-        if value.contains("warning") { return Color(red: 1, green: 0.74, blue: 0.32) }
+        if value.contains("warning") { return .orange }
         if value.contains("success") || value.contains("ready") || value.contains("completed") {
-            return Color(red: 0.30, green: 0.92, blue: 0.60)
+            return .green
         }
         if value.contains("compiling") || value.contains("linking") || value.contains("packaging") {
-            return Color(red: 0.37, green: 0.73, blue: 1)
+            return .accentColor
         }
-        return Color(red: 0.84, green: 0.87, blue: 0.91)
+        return .primary
     }
 }
 
@@ -98,6 +100,7 @@ struct BuildActionSection: View {
 
                 Button("Cancel Build", role: .destructive, action: onCancel)
                     .frame(minHeight: 44)
+                    .buttonStyle(.borderless)
             }
 
             Button(action: onBuild) {
