@@ -78,15 +78,12 @@ struct AppDetailsSection: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button {
+                    Button("Done") {
                         versionMajor = draftMajor
                         versionMinor = draftMinor
                         versionPatch = draftPatch
                         isShowingVersionPicker = false
-                    } label: {
-                        Image(systemName: "checkmark")
                     }
-                    .accessibilityLabel("Confirm version")
                 }
             }
         }
