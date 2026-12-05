@@ -95,7 +95,9 @@ struct IDEGitHubView: View {
                         showingAccountSheet = true
                     } label: {
                         Label("Connect GitHub account", systemImage: "person.crop.circle.badge.plus")
+                            .frame(minHeight: 44)
                     }
+                    .buttonStyle(.borderless)
                 } footer: {
                     Text("Connect to browse private repositories and your GitHub repository list.")
                 }
@@ -114,6 +116,8 @@ struct IDEGitHubView: View {
                             Task { await client.loadRepositories() }
                         } label: {
                             Image(systemName: "arrow.clockwise")
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.borderless)
                         .disabled(client.loadingRepositories || client.busy)
@@ -304,8 +308,8 @@ struct IDEGitHubView: View {
                 Button("Cancel import", role: .cancel) {
                     client.cancel()
                 }
-                .font(.footnote)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
+                .buttonStyle(.borderless)
             }
 
             Button(action: importRepository) {
