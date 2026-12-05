@@ -132,12 +132,12 @@ extension IPABuilderView {
                     )
                 },
                 appearance: {
-                    gatedWorkspace(title: "Appearance") {
+                    gatedWorkspace {
                         appearanceWorkspace
                     }
                 },
                 build: {
-                    gatedWorkspace(title: "Build") {
+                    gatedWorkspace {
                         buildWorkspace
                     }
                 }
@@ -552,7 +552,6 @@ extension IPABuilderView {
 
     @ViewBuilder
     private func gatedWorkspace<Content: View>(
-        title: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
         if selectedProject == nil {
