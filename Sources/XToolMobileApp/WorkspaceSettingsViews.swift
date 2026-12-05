@@ -47,11 +47,13 @@ struct WorkspaceSettingsView: View {
                 } label: {
                     Label("Clear compiler caches", systemImage: "trash")
                 }
+                .frame(minHeight: 44)
                 Button(role: .destructive) {
                     showingBuildCleanupConfirmation = true
                 } label: {
                     Label("Delete all saved builds", systemImage: "trash.slash")
                 }
+                .frame(minHeight: 44)
                 Text(
                     "Compiler cache cleanup keeps your source and build history. " +
                     "Deleting saved builds removes build folders, logs, notes and exported IPA files; " +
@@ -106,11 +108,15 @@ struct WorkspaceSettingsView: View {
                     Text(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—")
                         .foregroundStyle(.secondary)
                 }
-                Link(destination: URL(string: "https://github.com/cicada4ever/xtool-iOS-port")!) {
-                    Label("GitHub repository", systemImage: "chevron.left.forwardslash.chevron.right")
+                if let repositoryURL = URL(string: "https://github.com/cicada4ever/xtool-iOS-port") {
+                    Link(destination: repositoryURL) {
+                        Label("GitHub repository", systemImage: "chevron.left.forwardslash.chevron.right")
+                    }
                 }
-                Link(destination: URL(string: "https://github.com/xtool-org/xtool")!) {
-                    Label("Original XTool project", systemImage: "arrow.up.right.square")
+                if let upstreamURL = URL(string: "https://github.com/xtool-org/xtool") {
+                    Link(destination: upstreamURL) {
+                        Label("Original XTool project", systemImage: "arrow.up.right.square")
+                    }
                 }
             }
         }
@@ -252,79 +258,95 @@ struct BuildRunDetailView: View {
     @State private var note = ""
     @State private var artifacts: [URL] = []
     @State private var copied = false
+    @State private var noteSaveError = ""
 
     private let fileManager = FileManager.default
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        let logRows = Array(
-                            logText.split(separator: "\n", omittingEmptySubsequences: false).enumerated()
-                        )
-                        ForEach(logRows, id: \.offset) { row in
-                            Text(String(row.element).isEmpty ? " " : String(row.element))
-                                .font(.system(size: 11, weight: .regular, design: .monospaced))
-                                .foregroundStyle(logColor(String(row.element)))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .id(row.offset)
+        Form {
+            Section("Build Log") {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 5) {
+                            ForEach(Array(logText.split(
+                                separator: "\n",
+                                omittingEmptySubsequences: false
+                            ).enumerated()), id: \.offset) { row in
+                                Text(row.element.isEmpty ? " " : String(row.element))
+                                    .font(.system(.footnote, design: .monospaced))
+                                    .foregroundStyle(logColor(String(row.element)))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .textSelection(.enabled)
+                                    .id(row.offset)
+                            }
                         }
+                        .padding(10)
                     }
-                    .padding(13)
-                }
-                .background(Color.black)
-                .onChange(of: logText) { newValue in
-                    let count = newValue.split(separator: "\n", omittingEmptySubsequences: false).count
-                    if count > 0 {
+                    .frame(minHeight: 150, maxHeight: 300)
+                    .background(
+                        Color(uiColor: .tertiarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    )
+                    .onChange(of: logText) { newValue in
+                        let count = newValue.split(
+                            separator: "\n",
+                            omittingEmptySubsequences: false
+                        ).count
+                        guard count > 0 else { return }
                         withAnimation(.easeOut(duration: 0.15)) {
                             proxy.scrollTo(count - 1, anchor: .bottom)
                         }
                     }
                 }
-            }
-            .frame(maxHeight: .infinity)
 
-            Form {
-                Section("Build note") {
-                    TextEditor(text: $note)
-                        .frame(minHeight: 80)
-                    Button("Save note") {
-                        saveNote()
-                    }
+                Button {
+                    UIPasteboard.general.string = logText
+                    copied = true
+                } label: {
+                    Label(copied ? "Copied" : "Copy Build Log",
+                          systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
+                .frame(minHeight: 44)
+                .buttonStyle(.borderless)
+            }
 
-                Section("Artifacts") {
-                    if artifacts.isEmpty {
-                        Text("No exported artifacts in this build folder.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(artifacts, id: \.path) { artifact in
-                            ShareLink(item: artifact) {
-                                Label(artifact.lastPathComponent, systemImage: "square.and.arrow.up")
-                            }
+            Section("Build Note") {
+                TextEditor(text: $note)
+                    .frame(minHeight: 100)
+
+                Button("Save Note") {
+                    saveNote()
+                }
+                .frame(minHeight: 44)
+                .buttonStyle(.borderless)
+
+                if !noteSaveError.isEmpty {
+                    Text(noteSaveError)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
+                }
+            }
+
+            Section("Artifacts") {
+                if artifacts.isEmpty {
+                    Text("No exported artifacts in this build folder.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(artifacts, id: \.path) { artifact in
+                        ShareLink(item: artifact) {
+                            Label(artifact.lastPathComponent, systemImage: "square.and.arrow.up")
                         }
                     }
                 }
             }
-            .frame(maxHeight: 270)
         }
-        .background(Color.black.ignoresSafeArea(edges: .top))
         .navigationTitle(folder.lastPathComponent)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done") { dismiss() }
-            }
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button {
-                    UIPasteboard.general.string = logText
-                    copied = true
-                } label: {
-                    Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                }
-                .accessibilityLabel("Copy build log")
             }
         }
         .task {
@@ -335,16 +357,18 @@ struct BuildRunDetailView: View {
     private func loadBuild() async {
         let logURL = folder.appendingPathComponent("build.log")
         let noteURL = folder.appendingPathComponent("build-notes.txt")
-        let files = (try? fileManager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        await MainActor.run {
-            logText = (try? String(contentsOf: logURL, encoding: .utf8)) ?? "No build log was saved."
-            note = (try? String(contentsOf: noteURL, encoding: .utf8)) ?? ""
-            artifacts = files.filter { file in
-                let extensionName = file.pathExtension.lowercased()
-                let isBuildArtifact = ["ipa", "zip", "png", "txt"].contains(extensionName)
-                let isLogOrNote = ["build.log", "build-notes.txt"].contains(file.lastPathComponent)
-                return isBuildArtifact && !isLogOrNote
-            }
+        let files = (try? fileManager.contentsOfDirectory(
+            at: folder,
+            includingPropertiesForKeys: nil
+        )) ?? []
+
+        logText = (try? String(contentsOf: logURL, encoding: .utf8)) ?? "No build log was saved."
+        note = (try? String(contentsOf: noteURL, encoding: .utf8)) ?? ""
+        artifacts = files.filter { file in
+            let extensionName = file.pathExtension.lowercased()
+            let isBuildArtifact = ["ipa", "zip", "png", "txt"].contains(extensionName)
+            let isLogOrNote = ["build.log", "build-notes.txt"].contains(file.lastPathComponent)
+            return isBuildArtifact && !isLogOrNote
         }
     }
 
@@ -355,23 +379,24 @@ struct BuildRunDetailView: View {
                 atomically: true,
                 encoding: .utf8
             )
+            noteSaveError = ""
         } catch {
-            logText += "\nCould not save build note: \(error.localizedDescription)"
+            noteSaveError = "Could not save the build note: \(error.localizedDescription)"
         }
     }
 
     private func logColor(_ line: String) -> Color {
         let value = line.lowercased()
         if value.contains("error") || value.contains("failed") || value.contains("fatal") {
-            return Color(red: 1, green: 0.34, blue: 0.34)
+            return .red
         }
-        if value.contains("warning") { return Color(red: 1, green: 0.72, blue: 0.28) }
+        if value.contains("warning") { return .orange }
         if value.contains("success") || value.contains("ready") || value.contains("completed") {
-            return Color(red: 0.30, green: 0.91, blue: 0.58)
+            return .green
         }
         if value.contains("compiling") || value.contains("linking") || value.contains("packaging") {
-            return Color(red: 0.38, green: 0.72, blue: 1)
+            return .accentColor
         }
-        return Color(red: 0.82, green: 0.85, blue: 0.90)
+        return .primary
     }
 }
