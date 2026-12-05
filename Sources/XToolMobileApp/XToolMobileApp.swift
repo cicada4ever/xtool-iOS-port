@@ -566,7 +566,9 @@ extension IPABuilderView {
     ) -> some View {
         if selectedProject == nil {
             ProjectRequiredWorkspaceView {
-                selectedTab = .project
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    selectedTab = .project
+                }
             }
         } else {
             content()
@@ -751,7 +753,9 @@ extension IPABuilderView {
         )?.assets
         logLines = ["Opened project: \(record.name)"]
         manifestSetupReason = ""
-        selectedTab = .appearance
+        withAnimation(.easeInOut(duration: 0.22)) {
+            selectedTab = .appearance
+        }
 
         var updated = record
         updated.lastOpenedAt = Date()
