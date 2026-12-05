@@ -314,7 +314,7 @@ struct IDEGitHubView: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .controlSize(.regular)
             .disabled(client.busy || !canImport)
         }
         .padding(.horizontal, 16)
