@@ -178,9 +178,6 @@ struct BuildHistoryView: View {
     let project: SavedMobileProject
     @Environment(\.dismiss) private var dismiss
 
-    @State private var selectedBuild: URL?
-    @State private var showingDetails = false
-
     private var builds: [URL] {
         MobileProjectLibraryStore.buildFolders(for: project)
     }
@@ -202,9 +199,8 @@ struct BuildHistoryView: View {
                 .frame(maxWidth: .infinity, minHeight: 220)
             } else {
                 ForEach(builds, id: \.path) { folder in
-                    Button {
-                        selectedBuild = folder
-                        showingDetails = true
+                    NavigationLink {
+                        BuildRunDetailView(folder: folder)
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "shippingbox")
@@ -221,14 +217,9 @@ struct BuildHistoryView: View {
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.tertiary)
                         }
-                        .padding(.vertical, 5)
+                        .frame(minHeight: 56)
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }
@@ -237,13 +228,6 @@ struct BuildHistoryView: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done") { dismiss() }
-            }
-        }
-        .sheet(isPresented: $showingDetails) {
-            if let selectedBuild {
-                NavigationStack {
-                    BuildRunDetailView(folder: selectedBuild)
-                }
             }
         }
     }
@@ -266,7 +250,6 @@ struct BuildHistoryView: View {
 struct BuildRunDetailView: View {
     let folder: URL
 
-    @Environment(\.dismiss) private var dismiss
     @State private var logText = ""
     @State private var note = ""
     @State private var artifacts: [URL] = []
@@ -357,11 +340,6 @@ struct BuildRunDetailView: View {
         }
         .navigationTitle(folder.lastPathComponent)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { dismiss() }
-            }
-        }
         .task {
             await loadBuild()
         }
