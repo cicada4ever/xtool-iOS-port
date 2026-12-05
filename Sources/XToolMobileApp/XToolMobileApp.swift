@@ -239,6 +239,7 @@ extension IPABuilderView {
                     }
                 }
                 .navigationTitle("Previous Build")
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItemGroup(placement: .confirmationAction) {
                         if let previousBuildLog {
@@ -309,7 +310,7 @@ extension IPABuilderView {
 
     private var buildWorkspace: some View {
         Form {
-            projectAndBuildEnvironmentSection
+            projectAndBuildEnvironmentSections
             sourceControlSection
 
             Section("Build") {
@@ -462,43 +463,45 @@ extension IPABuilderView {
         }
     }
 
-    private var projectAndBuildEnvironmentSection: some View {
-        Section("Project & Build Environment") {
-            if let record = selectedProjectRecord {
-                HStack(spacing: 10) {
+    @ViewBuilder
+    private var projectAndBuildEnvironmentSections: some View {
+        if let record = selectedProjectRecord {
+            Section("Project") {
+                HStack(spacing: 12) {
                     if let iconPath = record.primaryIconPath,
                        let image = UIImage(contentsOfFile: iconPath) {
                         Image(uiImage: image)
                             .resizable()
                             .scaledToFill()
-                            .frame(width: 38, height: 38)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .frame(width: 44, height: 44)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     } else {
                         Image(systemName: "app")
                             .font(.title2)
                             .foregroundStyle(.tint)
-                            .frame(width: 38, height: 38)
+                            .frame(width: 44, height: 44)
                     }
+
                     VStack(alignment: .leading, spacing: 3) {
                         Text(record.name)
-                            .font(.subheadline.weight(.semibold))
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(.primary)
                         Text(record.source == .github ? (record.repository ?? "GitHub project") : "Files project")
-                            .font(.caption)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                }
+
+                if isPreparingManifest {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Preparing project configuration…")
+                            .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    Spacer()
-                    if hasBuildManifest {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                    } else {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                    }
-                }
-                if isPreparingManifest {
-                    Label("Preparing project configuration…", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    .frame(minHeight: 36)
                 } else if hasBuildManifest {
                     Label("XTool configuration ready", systemImage: "checkmark.circle.fill")
                         .font(.footnote)
@@ -507,9 +510,10 @@ extension IPABuilderView {
                     Label("Project configuration needs attention", systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                         .foregroundStyle(.orange)
+
                     if !manifestSetupReason.isEmpty {
                         Text(manifestSetupReason)
-                            .font(.caption)
+                            .font(.footnote)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -520,26 +524,31 @@ extension IPABuilderView {
                         presentManifestSetup(for: root)
                     }
                 } label: {
-                    Label(
-                        hasBuildManifest ? "Edit project configuration" : "Complete project setup",
-                        systemImage: "doc.badge.gearshape"
-                    )
+                    Text(hasBuildManifest ? "Edit Project Configuration" : "Complete Project Setup")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
                 .disabled(isPreparingManifest)
-
             }
+        }
 
+        Section("Build Environment") {
             HStack(spacing: 12) {
                 if isPreparingBundledRuntime {
                     ProgressView()
+                        .frame(width: 24, height: 24)
                 } else {
                     Image(systemName: buildEnvironmentSymbol)
+                        .font(.title3)
                         .foregroundStyle(buildEnvironmentReady ? .green : .secondary)
+                        .frame(width: 24, height: 24)
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(buildEnvironmentReady ? "Build environment ready" : "Build environment")
-                        .font(.subheadline.weight(.medium))
+                    Text(buildEnvironmentReady ? "Ready to Build" : "Build Environment")
+                        .font(.body.weight(.medium))
                     Text(buildEnvironmentMessage)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -547,6 +556,7 @@ extension IPABuilderView {
                 }
             }
             .accessibilityElement(children: .combine)
+            .padding(.vertical, 3)
         }
     }
 
