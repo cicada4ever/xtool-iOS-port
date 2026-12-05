@@ -6,6 +6,14 @@ enum WorkspaceTab: Hashable {
     case project
     case appearance
     case build
+
+    var title: String {
+        switch self {
+        case .project: "Projects"
+        case .appearance: "Appearance"
+        case .build: "Build"
+        }
+    }
 }
 struct ManifestSetupRoute: Identifiable {
     let id = UUID()
