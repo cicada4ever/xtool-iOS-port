@@ -48,40 +48,25 @@ An interrupted build may also mean the app was closed manually. System crash
 and Jetsam reports remain separate. This change does not fix the underlying
 compiler crash or require rebuilding the embedded compiler engine.
 
-## Automatic manifest generation
+## Guided project configuration
 
-When a project is imported from GitHub or Files without xtool-mobile.json,
-XTool scans its Swift source tree and attempts to create a starter manifest.
-It does not run project code or evaluate Package.swift.
+Every import source uses the same project scanner: a repository selected in the GitHub browser (public or private), a public repository URL, or a folder imported from Files is copied into the project library and scanned from its local source root. The original repository does not need to contain an XTool manifest.
 
-Automatic creation succeeds when XTool finds one unambiguous app entry point:
+When a valid root-level `xtool-mobile.json` is present, XTool validates and uses it. If it is missing or fails validation, XTool opens the Project Configuration editor automatically. The editor scans supported source files and pre-fills app identity, likely entry points, frameworks, resource paths, source paths and header search folders. You can edit those values in text fields, add frameworks and resources the scanner missed, set an optional custom Info.plist, and save the generated `xtool-mobile.json` at the project root.
 
-- A Swift file containing an @main or @UIApplicationMain app declaration; or
-- A conventional main.swift file containing top-level entry-point code.
+The scanner currently recognizes Swift, C, Objective-C and Objective-C++ source files (`.swift`, `.c`, `.m`, `.mm`, `.cc`, `.cpp`, `.cxx`). It detects Swift `@main` / `@UIApplicationMain`, `main.swift`, and native `main()` functions. When the project has a real SwiftUI root View but no app entry point, you can select that source and XTool generates a small `@main` wrapper that launches the selected view. If multiple app entry points exist, the editor requires you to choose one instead of guessing.
 
-The generated manifest includes the discovered Swift source files, a single
-executable target, detected imports from a supported list of Apple frameworks,
-the project name, an inferred target name, and iOS 16.0 as the default minimum
-deployment target. @main targets are marked for library parsing; main.swift
-targets retain top-level entry-point semantics.
+The template fields include:
 
-The generated bundle identifier uses the com.example namespace as a placeholder.
-Review it in **Project → Edit configuration** before distributing the app.
-When a repository contains multiple app entry points, XTool asks you to select one.
-If scanning finds Swift files but cannot recognize an entry point, choose the
-source file containing your app's @main declaration and complete the highlighted
-target fields. A manually selected Swift app source is treated as a library-parsed
-entry point; a file named main.swift keeps top-level entry-point semantics.
-If no Swift source files exist, add the app source files before completing setup.
+- App display/product name, bundle identifier, deployment target and target/module name.
+- App entry-point source file and project-relative source files or source folders.
+- Additional Apple framework names.
+- Project-relative resource files or folders.
+- Project-relative header search folders and an optional custom Info.plist.
 
-This generator intentionally creates a simple, single-target starting point.
-It does not infer target dependency graphs, external SwiftPM dependencies,
-native build-tool outputs, app extensions, custom resource compilation, asset
-catalogs, storyboards, XIBs, or Metal shader compilation. A detected Package.swift
-is informational only; dependency resolution and package plugins/macros still
-require the documented host preparation workflow. Projects needing those features
-must use host preparation or edit the generated manifest and provide the required
-prepared inputs.
+Before saving, XTool validates the target name, bundle identifier, iOS deployment target, entry point, source paths, header folders, frameworks, resources and optional plist. Missing paths and invalid plist files are reported in the editor instead of being saved as a supposedly ready configuration. The generated manifest is written to the project root alongside `Package.swift` and `Sources/`.
+
+This scanner creates a **single executable target**. It does not infer complex Xcode target graphs, app extensions, target-specific compiler flags or external package dependency graphs. A detected `Package.swift` is not evaluated on-device; external SwiftPM dependencies and package plugins/macros still need host preparation. A detected `.xcodeproj` or `.xcworkspace` is not parsed for build settings or build phases. Asset catalogs, storyboards and XIBs need host-side compilation before they can be included. XTool displays these compatibility warnings during setup. Projects requiring those steps need host preparation or a more complete hand-authored manifest; the setup editor does not claim those projects are build-ready merely because a JSON file was saved.
 
 ## A mobile project
 
