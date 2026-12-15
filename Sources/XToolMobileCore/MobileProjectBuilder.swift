@@ -42,6 +42,26 @@ public enum MobileProjectBuilder {
     ) throws -> MobileProjectBuildOutput {
         let fm = FileManager.default
         let manifest = try MobileAppManifest.load(from: project.root)
+
+        // Projects configured by older XTool versions may still contain the
+        // generated Text("App") fallback. Reject that stale manifest instead
+        // of exporting an IPA that appears successful but has no real UI.
+        let legacyPlaceholderPath = "XToolGenerated/XToolGeneratedApp.swift"
+        let usesGeneratedWrapper = manifest.targets.contains { target in
+            target.sources.contains(legacyPlaceholderPath)
+        }
+        if usesGeneratedWrapper {
+            let wrapperURL = project.root.appendingPathComponent(legacyPlaceholderPath)
+            let wrapperSource = (try? String(contentsOf: wrapperURL, encoding: .utf8)) ?? ""
+            if wrapperSource.contains("Replace the placeholder view when the project UI is ready") {
+                throw MobileProjectBuildError.invalid(
+                    "This project still uses XTool's old placeholder app configuration. " +
+                    "Open Project Configuration, select the real @main app entry point or root SwiftUI View, " +
+                    "save the configuration, and build again."
+                )
+            }
+        }
+
         let requestedAppName = appName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let displayName = requestedAppName.isEmpty ? manifest.name : requestedAppName
         var fileName = displayName
