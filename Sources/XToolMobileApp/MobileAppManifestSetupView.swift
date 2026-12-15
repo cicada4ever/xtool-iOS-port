@@ -239,7 +239,10 @@ struct MobileAppManifestSetupView: View {
 
             discovery = result.0
             appName = result.1?.name ?? result.0.projectName
-            bundleIdentifier = result.1?.bundleIdentifier ?? result.0.suggestedBundleIdentifier
+            let yamlBundleIdentifier = try? MobileXToolYAMLConfiguration.load(from: root)?.bundleIdentifier
+            bundleIdentifier = result.1?.bundleIdentifier ??
+                yamlBundleIdentifier.flatMap { $0 } ??
+                result.0.suggestedBundleIdentifier
             deploymentTarget = result.1?.deploymentTarget ?? "16.0"
             targetName = result.1?.executableTarget ??
                 result.0.entryPoints.first?.typeName ??
