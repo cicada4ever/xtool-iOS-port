@@ -827,14 +827,25 @@ extension IPABuilderView {
         )?.assets
         if appIconAssets == nil,
            let iconPath = record.primaryIconPath,
-           let data = try? Data(contentsOf: URL(fileURLWithPath: iconPath)),
-           let prepared = try? AppIconSelection.prepare(
-               data: data,
-               in: primaryIconDirectory,
-               prefix: MobileProjectIconSlot.primary.prefix
-           ) {
-            appIconAssets = prepared.assets
-            updateProjectIcon(primaryIconDirectory.appendingPathComponent("Source.png").path, slot: .primary)
+           let data = try? Data(contentsOf: URL(fileURLWithPath: iconPath)) {
+            // SVG restoration may require WebKit and therefore suspends. Keep
+            // project opening synchronous, then apply the result only if this
+            // project is still selected when icon preparation finishes.
+            Task { @MainActor in
+                guard let prepared = try? await AppIconSelection.prepare(
+                    data: data,
+                    in: primaryIconDirectory,
+                    prefix: MobileProjectIconSlot.primary.prefix
+                ) else {
+                    return
+                }
+                guard selectedProjectID == record.id else { return }
+                appIconAssets = prepared.assets
+                updateProjectIcon(
+                    primaryIconDirectory.appendingPathComponent("Source.png").path,
+                    slot: .primary
+                )
+            }
         }
         darkAppIconAssets = AppIconSelection.restore(
             from: MobileProjectLibraryStore.iconDirectory(for: record, slot: .dark),
