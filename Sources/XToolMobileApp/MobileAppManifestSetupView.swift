@@ -105,8 +105,8 @@ struct MobileAppManifestSetupView: View {
                             validateManualEntryPoint(selectedPath, discovery: discovery)
                         }
                         Text(
-                            "No @main app was detected. Choose the Swift file containing " +
-                            "the root View to wrap in a generated app, or select @main/main.swift."
+                            "No @main app was detected. Choose a Swift file containing the root View, " +
+                            "or save to generate a starter app entry point automatically."
                         )
                             .font(.footnote)
                             .foregroundStyle(.secondary)
