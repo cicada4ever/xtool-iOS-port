@@ -21,7 +21,8 @@ public struct MobileProject: Sendable, Hashable {
     }
 
     public var hasXToolConfiguration: Bool {
-        FileManager.default.fileExists(atPath: xtoolConfiguration.path)
+        FileManager.default.fileExists(atPath: xtoolConfiguration.path) ||
+        FileManager.default.fileExists(atPath: root.appendingPathComponent("xtool.yaml").path)
     }
 
     public func validate(fileManager: FileManager = .default) throws {
@@ -35,7 +36,8 @@ public struct MobileProject: Sendable, Hashable {
             atPath: root.appendingPathComponent(MobileAppManifest.filename).path
         )
         let hasSwiftPackageManifest = fileManager.fileExists(atPath: packageManifest.path)
-        let hasXToolConfiguration = fileManager.fileExists(atPath: xtoolConfiguration.path)
+        let hasXToolConfiguration = fileManager.fileExists(atPath: xtoolConfiguration.path) ||
+            fileManager.fileExists(atPath: root.appendingPathComponent("xtool.yaml").path)
 
         // Project creation must not be restricted to folders that can already
         // be auto-configured as SwiftUI apps. Existing xtool projects and
