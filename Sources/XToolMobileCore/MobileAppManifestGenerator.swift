@@ -117,6 +117,11 @@ public enum MobileAppManifestGenerator {
             throw GenerationError.noSwiftSources
         }
 
+        // Multiple launch points require an explicit choice in the setup editor.
+        if discovery.entryPoints.count > 1 {
+            throw GenerationError.entryPointSelectionRequired(discovery.entryPoints.map(\\.path))
+        }
+
         // Prefer an explicit app entry point. If the project only defines a
         // SwiftUI root view, wrap that real view. Never synthesize Text("App").
         let selectedPath: String
@@ -311,6 +316,11 @@ public enum MobileAppManifestGenerator {
             parseAsLibrary: entryPoint.parseAsLibrary
         )
         target.dependencies = []
+        target.headerSearchPaths = Array(Set(sourcePaths
+            .filter { ["c", "m", "mm", "cc", "cpp", "cxx"].contains(URL(fileURLWithPath: $0).pathExtension.lowercased()) }
+            .map { URL(fileURLWithPath: $0).deletingLastPathComponent().path }
+            .filter { !$0.isEmpty }
+        )).sorted()
 
         var manifest = MobileAppManifest(
             name: cleanAppName.isEmpty ? effectiveDiscovery.projectName : cleanAppName,
@@ -388,7 +398,7 @@ public enum MobileAppManifestGenerator {
                 EntryPoint(
                     path: configuration.entryPointPath,
                     typeName: sanitizeName(configuration.targetName, fallback: "App"),
-                    parseAsLibrary: false
+                    parseAsLibrary: !discovery.swiftSources.isEmpty
                 ),
                 configuration.targetName
             )
@@ -470,13 +480,13 @@ public enum MobileAppManifestGenerator {
     }
 
     private static func importedNativeFrameworks(in source: String) -> Set<String> {
-        let pattern = #"(?m)^\\s*#import\\s+[<\"]([^/>\"]+)(?:/[^>\"]*)?[>\"]"#
+        let pattern = #"(?m)^\s*#import\s+[<"]([^/>"]+)(?:/[^>"]*)?[>"]"#
         let names = allCaptures(pattern, in: source).map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
         return Set(names.filter { supportedAppleFrameworks.contains($0) })
     }
 
     private static func containsNativeMainFunction(_ source: String) -> Bool {
-        hasMatch(#"(?m)^\\s*(?:int|void)\\s+main\\s*\\("#, in: source)
+        hasMatch(#"(?m)^\s*(?:int|void)\s+main\s*\("#, in: source)
     }
 
     private static func discoverResources(in root: URL, fileManager: FileManager) -> [String] {
