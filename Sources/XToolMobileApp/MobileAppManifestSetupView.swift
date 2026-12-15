@@ -299,9 +299,13 @@ struct MobileAppManifestSetupView: View {
         errorMessage = ""
 
         do {
-            let selectedEntryPoint = discovery.swiftSources.contains(entryPointPath)
-                ? entryPointPath
-                : (discovery.entryPoints.first?.path ?? discovery.swiftSources.first ?? "")
+            let selectedEntryPoint: String
+            if discovery.entryPoints.contains(where: { $0.path == entryPointPath }) ||
+                manualEntryPointIsValid {
+                selectedEntryPoint = entryPointPath
+            } else {
+                selectedEntryPoint = ""
+            }
             let selectedTargetName = targetName.trimmingCharacters(in: .whitespacesAndNewlines)
                 .isEmpty ? "XToolGeneratedApp" : targetName
             let url = try MobileAppManifestGenerator.create(
