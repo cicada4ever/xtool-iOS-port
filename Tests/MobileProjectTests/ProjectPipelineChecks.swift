@@ -454,6 +454,11 @@ private func manifestGeneratorChecks(in root: URL) throws {
     print("PASS: smart manifest generation, root-view wrapping, entry-point validation, filtering and top-level parsing")
     let noSourceRoot = root.appendingPathComponent("NoSourceProject", isDirectory: true)
     try fm.createDirectory(at: noSourceRoot, withIntermediateDirectories: true)
+    try "version: 1\\nbundleID: com.example.nosource\\n".write(
+        to: noSourceRoot.appendingPathComponent("xtool.yml"),
+        atomically: true,
+        encoding: .utf8
+    )
     let noSourceManifestURL = try MobileAppManifestGenerator.createIfMissing(
         in: noSourceRoot,
         appName: "No Source Project"
@@ -463,6 +468,10 @@ private func manifestGeneratorChecks(in root: URL) throws {
         "generate a configuration even when a repository has no Swift source files"
     )
     let noSourceManifest = try MobileAppManifest.load(from: noSourceRoot)
+    try require(
+        noSourceManifest.bundleIdentifier == "com.example.nosource",
+        "automatically use bundleID from xtool.yml even without Swift sources"
+    )
     try require(
         noSourceManifest.targets.first?.sources.contains("XToolGenerated/XToolGeneratedApp.swift") == true,
         "generate a placeholder app entry point for an empty source project"
