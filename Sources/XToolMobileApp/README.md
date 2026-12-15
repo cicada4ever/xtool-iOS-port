@@ -50,7 +50,11 @@ mobile manifest, Package.swift, or discoverable Swift source files; an
 xtool-mobile.json file is not required. After the project is saved, XTool scans
 its Swift sources,
 detects a conventional @main app entry point, framework imports, and the
-project name, then writes a build manifest automatically. A simple SwiftUI
+project name, then writes a build manifest automatically. Existing root-level
+xtool.yml or xtool.yaml files are detected and their bundleID and resource
+declarations are carried into the mobile manifest. The optional Project
+Configuration screen also lets you choose a YAML file from Files; the selected
+file is copied into the project as xtool.yml before saving. A simple SwiftUI
 source-only project with a recognizable root view such as ContentView can
 also receive a generated @main app wrapper. When discovery is ambiguous or
 needs a manual choice, XTool opens the native project-configuration form; Save
