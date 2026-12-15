@@ -471,7 +471,7 @@ private func manifestGeneratorChecks(in root: URL) throws {
     let helperOnlyRoot = root.appendingPathComponent("HelperOnlyProject", isDirectory: true)
     let helperSources = helperOnlyRoot.appendingPathComponent("Sources", isDirectory: true)
     try fm.createDirectory(at: helperSources, withIntermediateDirectories: true)
-    try "struct Helper { let value = 1 }\\n".write(
+    try "struct Helper { let value = 1 }\n".write(
         to: helperSources.appendingPathComponent("Helper.swift"),
         atomically: true,
         encoding: .utf8
