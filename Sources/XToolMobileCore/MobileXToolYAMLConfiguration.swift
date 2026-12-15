@@ -8,7 +8,20 @@ public struct MobileXToolYAMLConfiguration: Sendable, Equatable {
     public let resources: [String]
 
     public static func load(from root: URL, fileURL: URL? = nil) throws -> Self? {
-        let url = fileURL ?? root.appendingPathComponent("xtool.yml")
+        let url: URL
+        if let fileURL {
+            url = fileURL
+        } else {
+            let yml = root.appendingPathComponent("xtool.yml")
+            let yaml = root.appendingPathComponent("xtool.yaml")
+            if FileManager.default.fileExists(atPath: yml.path) {
+                url = yml
+            } else if FileManager.default.fileExists(atPath: yaml.path) {
+                url = yaml
+            } else {
+                return nil
+            }
+        }
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         let text = try String(contentsOf: url, encoding: .utf8)
         return try parse(text)
