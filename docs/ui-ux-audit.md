@@ -178,3 +178,16 @@ A follow-up source review made these corrections:
 **Additional Apple references:** [FileManager directory enumeration](https://developer.apple.com/documentation/foundation/filemanager/enumerator(at:includingpropertiesforkeys:options:errorhandler:)), [allocated file size](https://developer.apple.com/documentation/foundation/urlresourcevalues/totalfileallocatedsize), [allocated-size resource key](https://developer.apple.com/documentation/foundation/urlresourcekey/totalfileallocatedsizekey), and [iOS button hit regions](https://developer.apple.com/design/human-interface-guidelines/buttons). The Settings cleanup buttons use at least 44 pt height, and irreversible deletion remains behind a system confirmation dialog.
 
 This remains a source-level verification pass; no Xcode/iOS build or device test was run.
+
+
+### Update identity guardrail
+
+Apple defines `CFBundleIdentifier` as a unique identifier for an app bundle.
+The packaging script's default is `sh.xtool.mobile`, but the `BUNDLE_ID`
+environment variable can override it. Settings → About now exposes the
+identifier present in the installed app, and the packager prints the identifier
+written into the IPA. They must match across updates. This guardrail is
+important because the project migration operates inside the current app's
+sandbox; it cannot read another app identity's private container.
+
+Reference: [Apple CFBundleIdentifier documentation](https://developer.apple.com/documentation/bundleresources/information_property_list/cfbundleidentifier).

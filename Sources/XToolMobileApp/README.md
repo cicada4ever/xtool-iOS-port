@@ -130,3 +130,14 @@ can end a continuous task under resource pressure, and force-quitting XTool from
 the app switcher cancels the operation. Build logs and build checkpoints remain
 available for diagnosis, but interrupted compiler jobs are not automatically
 resumed from the exact instruction where they stopped.
+
+
+### App update identity
+
+The Settings → About section displays the installed bundle identifier, and
+the IPA packaging script prints the identifier it writes into Info.plist.
+Keep the bundle identifier identical for every update IPA. The script defaults
+to `sh.xtool.mobile`, but an explicitly supplied `BUNDLE_ID` overrides that
+default. Apple defines `CFBundleIdentifier` as the unique identifier of a
+bundle; a build with a different identifier is a different app identity and
+does not share the original app's private project container.

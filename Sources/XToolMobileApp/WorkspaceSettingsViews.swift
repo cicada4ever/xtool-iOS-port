@@ -136,6 +136,17 @@ struct WorkspaceSettingsView: View {
                     Text(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—")
                         .foregroundStyle(.secondary)
                 }
+                LabeledContent("Bundle ID") {
+                    Text(Bundle.main.bundleIdentifier ?? "Unavailable")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+                Text(
+                    "Keep this identifier the same in every update IPA. A different bundle ID is a different app identity and uses separate app storage."
+                )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 if let repositoryURL = URL(string: "https://github.com/cicada4ever/xtool-iOS-port") {
                     Link(destination: repositoryURL) {
                         Label("GitHub repository", systemImage: "chevron.left.forwardslash.chevron.right")

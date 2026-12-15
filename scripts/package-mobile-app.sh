@@ -182,6 +182,7 @@ Created unsigned IPA:
   $IPA
 
 Signing: intentionally unsigned; no provisioning profile included.
+Bundle identifier: $BUNDLE_ID
 Compiler engine bundled: $ENGINE_BUNDLED
 Compiler engine path: $COMPILER_ENGINE_DYLIB
 LLVM Windows backend bundled: $WINDOWS_BACKEND_BUNDLED
