@@ -98,7 +98,7 @@ struct MobileAppManifestSetupView: View {
 
             Section {
                 if isScanning {
-                    ProgressView("Scanning Swift sources…")
+                    ProgressView("Scanning project files…")
                 } else if let discovery {
                     if discovery.entryPoints.count > 1 {
                         Picker("App entry point", selection: $entryPointPath) {
@@ -169,6 +169,13 @@ struct MobileAppManifestSetupView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
+
+                    ForEach(discovery.buildWarnings, id: \.self) { warning in
+                        Label(warning, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 } else {
                     Text(errorMessage.isEmpty ? "The source tree could not be scanned." : errorMessage)
                         .font(.footnote)
@@ -178,8 +185,8 @@ struct MobileAppManifestSetupView: View {
                 Text("Build target")
             } footer: {
                 Text(
-                    "XTool includes the detected Swift sources in one executable target " +
-                    "and links the Apple frameworks it can identify."
+                    "XTool detects Swift, C and Objective-C sources, likely app entry points, " +
+                    "framework imports and conventional resource folders. Review the detected paths before saving."
                 )
             }
 
