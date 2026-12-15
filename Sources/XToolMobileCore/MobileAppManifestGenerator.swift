@@ -17,6 +17,7 @@ public enum MobileAppManifestGenerator {
         public let swiftSources: [String]
         public let sourceFiles: [String]
         public let resourcePaths: [String]
+        public let infoPlistPath: String?
         public let entryPoints: [EntryPoint]
         public let frameworks: [String]
         public let hasSwiftPackageManifest: Bool
@@ -188,6 +189,7 @@ public enum MobileAppManifestGenerator {
 
         var swiftSources: [String] = []
         var sourceFiles: [String] = []
+        var infoPlistPath: String?
         var entryPoints: [EntryPoint] = []
         var importedFrameworks = Set<String>()
         let packageManifestURL = standardizedRoot.appendingPathComponent("Package.swift")
@@ -206,6 +208,12 @@ public enum MobileAppManifestGenerator {
                 continue
             }
             let lowerName = url.lastPathComponent.lowercased()
+            if values?.isRegularFile == true, lowerName == "info.plist", url.path.hasPrefix(rootPrefix) {
+                let relativePlistPath = String(url.standardizedFileURL.path.dropFirst(rootPrefix.count))
+                if infoPlistPath == nil || relativePlistPath == "Info.plist" {
+                    infoPlistPath = relativePlistPath
+                }
+            }
             let fileExtension = url.pathExtension.lowercased()
             let supportedSourceExtensions: Set<String> = ["swift", "c", "m", "mm", "cc", "cpp", "cxx"]
             guard values?.isRegularFile == true,
@@ -291,6 +299,7 @@ public enum MobileAppManifestGenerator {
             swiftSources: swiftSources,
             sourceFiles: sourceFiles,
             resourcePaths: resourcePaths,
+            infoPlistPath: infoPlistPath,
             entryPoints: entryPoints,
             frameworks: importedFrameworks
                 .intersection(supportedAppleFrameworks)
@@ -484,6 +493,7 @@ public enum MobileAppManifestGenerator {
             swiftSources: discovery.swiftSources + [generatedPath],
             sourceFiles: discovery.sourceFiles + [generatedPath],
             resourcePaths: discovery.resourcePaths,
+            infoPlistPath: discovery.infoPlistPath,
             entryPoints: [generatedEntry],
             frameworks: Array(Set(discovery.frameworks + ["Foundation", "SwiftUI"])).sorted(),
             hasSwiftPackageManifest: discovery.hasSwiftPackageManifest,
