@@ -182,6 +182,7 @@ private final class SVGImageRenderer: NSObject, WKNavigationDelegate {
 
     override init() {
         let configuration = WKWebViewConfiguration()
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         webView = WKWebView(
             frame: CGRect(x: 0, y: 0, width: 1024, height: 1024),
             configuration: configuration
