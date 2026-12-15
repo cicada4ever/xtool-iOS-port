@@ -203,7 +203,7 @@ private final class SVGImageRenderer: NSObject, WKNavigationDelegate {
 
     static func render(_ data: Data) async throws -> UIImage {
         guard let svg = String(data: data, encoding: .utf8),
-              svg.range(of: #"<\\s*svg\\b"#, options: .regularExpression) != nil else {
+              svg.range(of: #"<\s*svg\b"#, options: .regularExpression) != nil else {
             throw AppIconSelectionError.unsupportedImage
         }
         try validate(svg)
@@ -213,10 +213,10 @@ private final class SVGImageRenderer: NSObject, WKNavigationDelegate {
 
     private static func validate(_ svg: String) throws {
         let forbiddenPatterns = [
-            #"<\\s*script\\b"#,
-            #"<\\s*foreignObject\\b"#,
-            #"(?:href|xlink:href)\\s*=\\s*["']\\s*(?!#|data:image/)[^"']+["']"#,
-            #"url\\(\\s*["']?\\s*(?!#|data:image/)[^)]+\\)"#
+            #"<\s*script\b"#,
+            #"<\s*foreignObject\b"#,
+            #"(?:href|xlink:href)\s*=\s*["']\s*(?!#|data:image/)[^"']+["']"#,
+            #"url\(\s*["']?\s*(?!#|data:image/)[^)]+\)"#
         ]
         for pattern in forbiddenPatterns {
             if svg.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil {
@@ -244,7 +244,7 @@ private final class SVGImageRenderer: NSObject, WKNavigationDelegate {
                 svg { display: block; width: 1024px; height: 1024px; }
               </style>
             </head>
-            <body>\(escaped)</body>
+            <body>\(svg)</body>
             </html>
             """
             webView.loadHTMLString(html, baseURL: nil)
