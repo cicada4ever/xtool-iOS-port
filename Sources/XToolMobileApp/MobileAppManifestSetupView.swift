@@ -252,6 +252,9 @@ struct MobileAppManifestSetupView: View {
             if let bundleIdentifier = configuration.bundleIdentifier {
                 self.bundleIdentifier = bundleIdentifier
             }
+            if !configuration.resources.isEmpty {
+                resourcesText = configuration.resources.joined(separator: "\\n")
+            }
             errorMessage = "Imported \(selectedURL.lastPathComponent). Save the configuration to apply its settings."
         } catch {
             errorMessage = "Could not use the selected XTool YAML file: \(error.localizedDescription)"
