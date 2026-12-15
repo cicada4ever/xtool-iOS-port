@@ -182,7 +182,6 @@ private final class SVGImageRenderer: NSObject, WKNavigationDelegate {
 
     override init() {
         let configuration = WKWebViewConfiguration()
-        configuration.preferences.javaScriptEnabled = false
         webView = WKWebView(
             frame: CGRect(x: 0, y: 0, width: 1024, height: 1024),
             configuration: configuration
@@ -235,9 +234,6 @@ private final class SVGImageRenderer: NSObject, WKNavigationDelegate {
     private func load(_ svg: String) async throws -> UIImage {
         try await withCheckedThrowingContinuation { continuation in
             self.continuation = continuation
-            let escaped = svg
-                .replacingOccurrences(of: "</body", with: "<\\/body", options: .caseInsensitive)
-                .replacingOccurrences(of: "</html", with: "<\\/html", options: .caseInsensitive)
             let html = """
             <!doctype html>
             <html>
