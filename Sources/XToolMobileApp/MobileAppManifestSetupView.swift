@@ -350,7 +350,7 @@ struct MobileAppManifestSetupView: View {
         guard let discovery else { return }
         let hasDetectedEntryPoint = discovery.entryPoints.contains(where: { $0.path == entryPointPath })
         guard hasDetectedEntryPoint || manualEntryPointIsValid else {
-            errorMessage = "Choose a Swift file containing the app entry point or the real root SwiftUI View. XTool will not create a placeholder app."
+            errorMessage = "Choose a source file containing @main, main.swift, a native main() function, or the real root SwiftUI View. XTool will not create a placeholder app."
             return
         }
 
