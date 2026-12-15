@@ -369,7 +369,8 @@ public enum MobileAppManifestGenerator {
             .filter { !$0.isEmpty }
         for framework in userFrameworks { try MobileAppManifest.validateName(framework) }
         manifest.frameworks = Array(detectedFrameworks.union(userFrameworks)).sorted()
-        let infoPlistPath = configuration.infoPlistPath?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let requestedInfoPlistPath = configuration.infoPlistPath?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let infoPlistPath = requestedInfoPlistPath ?? effectiveDiscovery.infoPlistPath ?? ""
         manifest.infoPlist = infoPlistPath.isEmpty ? nil : infoPlistPath
         let configuredResources = configuration.resourcePaths
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
