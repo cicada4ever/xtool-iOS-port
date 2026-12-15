@@ -294,7 +294,7 @@ struct MobileAppManifestSetupView: View {
             resourcesText = (result.1?.resources?.map(\.path) ?? result.0.resourcePaths).joined(separator: "\n")
             sourcePathsText = (result.1?.targets.first?.sources ?? result.0.sourceFiles).joined(separator: "\n")
             headerPathsText = (result.1?.targets.first?.headerSearchPaths ?? []).joined(separator: "\n")
-            infoPlistPath = result.1?.infoPlist ?? (FileManager.default.fileExists(atPath: root.appendingPathComponent("Info.plist").path) ? "Info.plist" : "")
+            infoPlistPath = result.1?.infoPlist ?? result.0.infoPlistPath ?? ""
 
             if let existing = result.1,
                let existingTarget = existing.targets.first,
