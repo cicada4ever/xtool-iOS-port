@@ -955,15 +955,24 @@ extension IPABuilderView {
                 }.value
 
                 if let generatedURL {
-                    manifestSetupReason =
-                        "Generated automatically. The default bundle identifier uses com.example; " +
-                        "replace it before distribution."
+                    let yamlConfiguration = try MobileXToolYAMLConfiguration.load(from: root)
+                    let generatedAppURL = root.appendingPathComponent(
+                        "XToolGenerated/XToolGeneratedApp.swift"
+                    )
+                    let usesPlaceholderApp = (try? String(contentsOf: generatedAppURL, encoding: .utf8))?
+                        .contains("Text(\"App\")") == true
+                    manifestSetupReason = usesPlaceholderApp
+                        ? "Generated the configuration and a starter app entry point because no app entry point or root SwiftUI view was detected. Replace the generated placeholder with your app UI."
+                        : "Generated the project configuration automatically."
+                    if yamlConfiguration?.bundleIdentifier == nil {
+                        manifestSetupReason +=
+                            " The bundle identifier is a suggested com.example value; replace it before distribution."
+                    }
                     if FileManager.default.fileExists(
                         atPath: root.appendingPathComponent("Package.swift").path
                     ) {
                         manifestSetupReason +=
-                            " Package.swift was detected; external SwiftPM dependencies " +
-                            "still need host preparation."
+                            " Package.swift was detected; external SwiftPM dependencies still need host preparation."
                     }
                     appendLog("Generated \(generatedURL.lastPathComponent) automatically.")
                     if appName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
