@@ -45,32 +45,13 @@ select GitHub or Files, and optionally choose a project icon. The imported
 source is placed in the app's managed project library. GitHub imports are moved
 into the managed project source folder after the repository import completes.
 
-Files and GitHub imports are accepted when the folder contains a valid XTool
-mobile manifest, Package.swift, or discoverable Swift source files; an
-xtool-mobile.json file is not required. After the project is saved, XTool scans
-its Swift sources,
-detects a conventional @main app entry point, framework imports, and the
-project name, then writes a build manifest automatically. Existing root-level
-xtool.yml or xtool.yaml files are detected and their bundleID and resource
-declarations are carried into the mobile manifest. The optional Project
-Configuration screen also lets you choose a YAML file from Files; the selected
-file is copied into the project as xtool.yml before saving. XTool creates a
-mobile manifest only when it identifies a real @main app, main.swift entry
-point, or a SwiftUI root View selected during project setup. For a root View,
-XTool generates an @main wrapper that launches that selected view. If no
-launchable entry point can be identified, setup refuses to save a build
-manifest; it never substitutes a generic Text("App") screen.
+Files and GitHub imports are accepted when the folder contains a valid XTool mobile manifest, `Package.swift`, or discoverable supported source files; an `xtool-mobile.json` file is not required. Public GitHub repositories, private repositories and folders from Files all use the same scanner after import. Public repositories do not require connecting a GitHub account.
 
-When several app entry points exist, XTool asks which app to build. Manual
-configuration accepts a real @main or main.swift entry point, or a SwiftUI
-root View; an arbitrary utility file is not accepted as an app. The default
-deployment target is iOS 16.0. Review the generated bundle identifier before
-distributing the app.
+When a valid root-level `xtool-mobile.json` exists, XTool validates and uses it. If it is missing or invalid, the Project Configuration editor opens automatically. It scans Swift, C, Objective-C and Objective-C++ sources, detects likely app entry points and framework imports, and suggests resource files from conventional folders. The editor pre-fills the project name, bundle identifier, deployment target, target name, entry point, source paths, frameworks, resources, header search folders and an optional root `Info.plist`. You can edit these values in text fields, add paths or frameworks the scanner missed, and save the generated `xtool-mobile.json` at the project root.
 
-This is a starter build graph, not a complete Xcode project importer. It does
-not yet resolve SwiftPM dependencies, execute package plugins or macros, compile
-asset catalogs/storyboards, or infer complex multi-target projects. Those
-projects need host preparation or more complete configuration.
+The scanner recognizes Swift `@main` / `@UIApplicationMain`, `main.swift`, native `main()` functions and manually selected real SwiftUI root Views. If it creates a wrapper, that wrapper launches the selected view; it never generates a generic placeholder screen. Multiple detected app entry points require an explicit choice. Before saving, XTool checks the bundle ID, deployment target, target name, entry point, source/header/resource paths, framework names and optional plist. A missing file or invalid plist keeps the configuration from being saved.
+
+This remains a single-target starter configuration, not a universal Xcode build-system importer. XTool does not parse Xcode project/workspace build phases or infer multi-target graphs, and it does not resolve arbitrary SwiftPM dependencies or run package plugins/macros on-device. Asset catalogs, storyboards and XIBs require host-side compilation. Setup displays compatibility warnings when it detects these cases. Such projects need host preparation or a manually completed build graph; saving the template does not guarantee that unsupported build steps have been supplied.
 
 ## Appearance and icons
 
