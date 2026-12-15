@@ -443,7 +443,7 @@ public enum MobileAppManifestGenerator {
     }
 
     private static func rootViewName(in source: String) -> String? {
-        let pattern = #"(?:struct|class)[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*:[^\n{]*\bView\b"#
+        let pattern = #"(?:struct|class)[ \t]+([A-Za-z_][A-Za-z0-9_]*)(?:<[A-Za-z0-9_, :]+>)?[ \t]*:[^\n{]*\bView\b"#
         return firstCapture(pattern, in: source)
     }
 
@@ -451,7 +451,7 @@ public enum MobileAppManifestGenerator {
         in root: URL,
         discovery: Discovery
     ) throws -> String? {
-        let pattern = #"(?:struct|class)[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*:[^\n{]*\bView\b"#
+        let pattern = #"(?:struct|class)[ \t]+([A-Za-z_][A-Za-z0-9_]*)(?:<[A-Za-z0-9_, :]+>)?[ \t]*:[^\n{]*\bView\b"#
         let expression = try NSRegularExpression(pattern: pattern)
         var candidates: [(name: String, path: String)] = []
 
