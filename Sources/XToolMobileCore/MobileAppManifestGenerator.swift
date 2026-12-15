@@ -604,7 +604,7 @@ public enum MobileAppManifestGenerator {
         }
     }
 
-    private static func suggestedBundleIdentifier(for appName: String) -> String {
+    public static func suggestedBundleIdentifier(for appName: String) -> String {
         let component = appName.lowercased()
             .replacingOccurrences(of: "_", with: "-")
             .components(separatedBy: CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-.").inverted)
