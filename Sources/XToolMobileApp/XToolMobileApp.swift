@@ -701,8 +701,10 @@ extension IPABuilderView {
             guard let url = try result.get().first else { return }
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            // The XTool manifest is generated after the project is saved. Requiring
-            // it here prevented ordinary Swift app folders from being imported.
+            // Validation accepts a mobile manifest, Package.swift, or discovered
+            // Swift source files. A manifest is not required; XTool generates it
+            // after the source has been copied into the managed project library.
+            try MobileProject(root: url).validate()
             let record = try MobileProjectLibraryStore.create(from: url, draft: draft)
             registerProject(record)
             pendingProjectDraft = nil
@@ -718,6 +720,8 @@ extension IPABuilderView {
             return
         }
         do {
+            // Source-only projects are valid without xtool-mobile.json.
+            try MobileProject(root: url).validate()
             let checkout = IDEGitHubClient.checkout(in: url)
             let record = try MobileProjectLibraryStore.create(
                 from: url,

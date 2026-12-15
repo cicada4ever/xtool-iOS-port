@@ -435,15 +435,28 @@ enum MobileProjectLibraryStore {
 
         let caches = try fileManager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         let temporary = fileManager.temporaryDirectory
-        for directory in [caches, temporary] where fileManager.fileExists(atPath: directory.path) {
-            try fileManager.removeItem(at: directory)
-        }
+        // Keep system-provided directory roots intact. Frameworks may retain
+        // these URLs and expect the directories to remain available.
+        try removeContents(of: caches)
+        try removeContents(of: temporary)
     }
 
     static func deleteAllLocalData() throws {
+        for directory in try appDataDirectories() {
+            try removeContents(of: directory)
+        }
+    }
+
+    private static func removeContents(of directory: URL) throws {
         let fileManager = FileManager.default
-        for directory in try appDataDirectories() where fileManager.fileExists(atPath: directory.path) {
-            try fileManager.removeItem(at: directory)
+        guard fileManager.fileExists(atPath: directory.path) else { return }
+        let contents = try fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil,
+            options: []
+        )
+        for item in contents {
+            try fileManager.removeItem(at: item)
         }
     }
 
@@ -459,7 +472,7 @@ enum MobileProjectLibraryStore {
         var enumerationError: Error?
         guard let enumerator = fileManager.enumerator(
             at: root,
-            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+            includingPropertiesForKeys: [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileSizeKey],
             options: [],
             errorHandler: { _, error in
                 enumerationError = error
@@ -473,7 +486,7 @@ enum MobileProjectLibraryStore {
         for case let url as URL in enumerator {
             let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
             guard values.isRegularFile == true else { continue }
-            total += Int64(values.fileSize ?? 0)
+            total += Int64(values.totalFileAllocatedSize ?? values.fileSize ?? 0)
         }
         if let enumerationError { throw enumerationError }
         return total

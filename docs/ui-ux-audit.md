@@ -165,3 +165,16 @@ This follow-up applies the same native iOS standards to the project library and 
 - The project relaunch/update regression, cache deletion, full data deletion, and no-manifest import/setup flow need manual device regression testing.
 - The pre-existing landscape, Dynamic Type/touch-target, accessibility, localization, design-system, app-icon, privacy-manifest, and UI-test gaps listed above remain open. This follow-up does not claim those broader issues are fixed.
 - No GitHub Actions workflow was started as part of this follow-up.
+
+
+### Hardening pass — December 15, 2026
+
+A follow-up source review made these corrections:
+
+- Storage sums each regular file's allocated on-disk size, falling back to logical file size only when allocated-size metadata is unavailable. Hidden files are included, and enumeration failures remain visible errors.
+- Cache cleanup and full data deletion remove the contents of Documents, Library, Caches, and temporary storage while preserving the system-provided directory roots. This avoids invalidating directory URLs that the process or frameworks may already hold.
+- Files and GitHub import validation is retained. It accepts a valid XTool mobile manifest, Package.swift, or discoverable Swift source files; the mobile manifest is not required at import time. The app is added to the managed library, then XTool generates xtool-mobile.json automatically or opens the configuration form when manual entry-point selection is needed.
+
+**Additional Apple references:** [FileManager directory enumeration](https://developer.apple.com/documentation/foundation/filemanager/enumerator(at:includingpropertiesforkeys:options:errorhandler:)), [allocated file size](https://developer.apple.com/documentation/foundation/urlresourcevalues/totalfileallocatedsize), [allocated-size resource key](https://developer.apple.com/documentation/foundation/urlresourcekey/totalfileallocatedsizekey), and [iOS button hit regions](https://developer.apple.com/design/human-interface-guidelines/buttons). The Settings cleanup buttons use at least 44 pt height, and irreversible deletion remains behind a system confirmation dialog.
+
+This remains a source-level verification pass; no Xcode/iOS build or device test was run.

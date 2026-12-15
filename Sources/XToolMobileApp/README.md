@@ -17,7 +17,8 @@ system/light/dark appearance, project layout, cache cleanup, saved-build cleanup
 the full app-data reset, and application information. Its storage readout includes
 Documents, Library support data (including the downloaded SDK/runtime), and
 temporary files rather than only the folders represented by the currently loaded
-project list.
+project list. The meter sums allocated on-disk file sizes where the filesystem
+provides them and falls back to regular file size when it does not.
 
 The **Clear compiler caches** action preserves source, saved builds, and the
 SDK/runtime. **Delete all saved builds** removes build folders and their logs,
@@ -44,8 +45,10 @@ select GitHub or Files, and optionally choose a project icon. The imported
 source is placed in the app's managed project library. GitHub imports are moved
 into the managed project source folder after the repository import completes.
 
-Files and GitHub imports are accepted even when a project does not yet contain
-xtool-mobile.json. After the project is saved, XTool scans its Swift sources,
+Files and GitHub imports are accepted when the folder contains a valid XTool
+mobile manifest, Package.swift, or discoverable Swift source files; an
+xtool-mobile.json file is not required. After the project is saved, XTool scans
+its Swift sources,
 detects a conventional @main app entry point, framework imports, and the
 project name, then writes a build manifest automatically. A simple SwiftUI
 source-only project with a recognizable root view such as ContentView can
