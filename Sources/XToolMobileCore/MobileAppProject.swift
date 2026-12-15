@@ -106,14 +106,14 @@ public struct MobileAppManifest: Codable, Sendable {
             for path in target.sources {
                 let files = try MobileProjectPaths.files(path, root: root)
                 guard !files.isEmpty else {
-                    throw MobileProjectBuildError.invalid("Target \\(target.name) has an empty source path: \\(path)")
+                    throw MobileProjectBuildError.invalid("Target \(target.name) has an empty source path: \(path)")
                 }
             }
             for path in target.headerSearchPaths ?? [] {
                 let url = try MobileProjectPaths.input(path, root: root)
                 let values = try url.resourceValues(forKeys: [.isDirectoryKey])
                 guard values.isDirectory == true else {
-                    throw MobileProjectBuildError.invalid("Header search path is not a directory: \\(path)")
+                    throw MobileProjectBuildError.invalid("Header search path is not a directory: \(path)")
                 }
             }
             if let moduleMap = target.moduleMap { _ = try MobileProjectPaths.input(moduleMap, root: root) }
@@ -123,8 +123,8 @@ public struct MobileAppManifest: Codable, Sendable {
             guard !resource.destination.isEmpty,
                   !resource.destination.hasPrefix("/"),
                   !resource.destination.split(separator: "/").contains(".."),
-                  !resource.destination.contains("\\\\") else {
-                throw MobileProjectBuildError.invalid("Invalid app resource destination: \\(resource.destination)")
+                  !resource.destination.contains("\\") else {
+                throw MobileProjectBuildError.invalid("Invalid app resource destination: \(resource.destination)")
             }
         }
         if let infoPlist { _ = try MobileProjectPaths.input(infoPlist, root: root) }
