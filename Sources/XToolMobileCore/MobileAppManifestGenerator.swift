@@ -60,8 +60,9 @@ public enum MobileAppManifestGenerator {
                 "No Swift source files were found. " +
                 "Add a Swift app target before generating the XTool configuration."
             case .noAppEntryPoint:
-                "XTool could not find an @main app entry point or a main.swift file. " +
-                "Add an app entry point, then complete project setup."
+                "XTool could not identify a launchable app entry point. " +
+                "Add an @main App or main.swift file, or select the SwiftUI root View during project setup. " +
+                "XTool will not generate a placeholder app."
             case .entryPointSelectionRequired(let paths):
                 "This repository contains multiple app entry points. " +
                 "Choose the app you want to build: " + paths.joined(separator: ", ")
