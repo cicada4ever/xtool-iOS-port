@@ -49,7 +49,7 @@ public struct MobileXToolYAMLConfiguration: Sendable, Equatable {
             try MobileAppManifest.validateBundleIdentifier(bundleIdentifier)
         }
         for path in resources {
-            guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\\\\"),
+            guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\\"),
                   !path.split(separator: "/").contains("..") else {
                 throw MobileProjectBuildError.invalid("Invalid resource path in xtool.yml: \(path)")
             }
