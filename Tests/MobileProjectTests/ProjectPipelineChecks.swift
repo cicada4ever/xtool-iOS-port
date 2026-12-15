@@ -493,6 +493,17 @@ private func manifestGeneratorChecks(in root: URL) throws {
     try fm.createDirectory(at: manualViewRoot, withIntermediateDirectories: true)
     try "import SwiftUI\nstruct DashboardView: View { var body: some View { Text(\"Dashboard\") } }\n"
         .write(to: manualViewRoot.appendingPathComponent("DashboardView.swift"), atomically: true, encoding: .utf8)
+    let manualViewHeaders = manualViewRoot.appendingPathComponent("Headers", isDirectory: true)
+    let manualViewResources = manualViewRoot.appendingPathComponent("Resources", isDirectory: true)
+    try fm.createDirectory(at: manualViewHeaders, withIntermediateDirectories: true)
+    try fm.createDirectory(at: manualViewResources, withIntermediateDirectories: true)
+    try "logo".write(to: manualViewResources.appendingPathComponent("logo.txt"), atomically: true, encoding: .utf8)
+    let manualPlist = try PropertyListSerialization.data(
+        fromPropertyList: ["CFBundleDisplayName": "Manual Root"],
+        format: .xml,
+        options: 0
+    )
+    try manualPlist.write(to: manualViewRoot.appendingPathComponent("Info.plist"))
     let manualViewDiscovery = try MobileAppManifestGenerator.discover(in: manualViewRoot)
     let manualViewManifestURL = try MobileAppManifestGenerator.create(
         in: manualViewRoot,
@@ -502,10 +513,21 @@ private func manifestGeneratorChecks(in root: URL) throws {
             appName: "Manual Root",
             bundleIdentifier: "com.example.manualroot",
             deploymentTarget: "16.0",
-            targetName: "DashboardView"
+            targetName: "DashboardView",
+            additionalFrameworks: ["StoreKit"],
+            resourcePaths: ["Resources/logo.txt"],
+            sourcePaths: ["DashboardView.swift"],
+            headerSearchPaths: ["Headers"],
+            infoPlistPath: "Info.plist"
         )
     )
     let manualViewManifest = try MobileAppManifest.load(from: manualViewManifestURL)
+    try require(manualViewManifest.frameworks?.contains("StoreKit") == true, "persist user-added framework settings")
+    try require(manualViewManifest.resources?.first?.path == "Resources/logo.txt", "persist user-selected resource paths")
+    try require(manualViewManifest.targets.first?.sources.contains("DashboardView.swift") == true, "persist the editable source file list")
+    try require(manualViewManifest.targets.first?.sources.contains("XToolGenerated/XToolGeneratedApp.swift") == true, "always include the generated launch wrapper")
+    try require(manualViewManifest.targets.first?.headerSearchPaths?.contains("Headers") == true, "persist header search folders")
+    try require(manualViewManifest.infoPlist == "Info.plist", "persist the optional custom Info.plist path")
     try require(
         manualViewManifest.executableTarget == "XToolGeneratedApp",
         "generate a wrapper around a manually selected root SwiftUI view"
