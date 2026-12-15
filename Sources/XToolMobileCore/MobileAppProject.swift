@@ -103,6 +103,9 @@ public struct MobileAppManifest: Codable, Sendable {
     public func validateProjectInputs(in root: URL) throws {
         let ordered = try allOrderedTargets()
         for target in ordered {
+            guard !target.sources.isEmpty || target.moduleMap != nil else {
+                throw MobileProjectBuildError.invalid("Target \\(target.name) has no source paths")
+            }
             for path in target.sources {
                 let files = try MobileProjectPaths.files(path, root: root)
                 let compilable = files.contains { file in
