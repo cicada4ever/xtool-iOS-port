@@ -281,8 +281,8 @@ struct MobileAppManifestSetupView: View {
             discovery = result.0
             appName = result.1?.name ?? suggestedAppName ?? result.0.projectName
             let yamlConfiguration = (try? MobileXToolYAMLConfiguration.load(from: root)) ?? nil
-            bundleIdentifier = result.1?.bundleIdentifier ??
-                yamlConfiguration?.bundleIdentifier ??
+            bundleIdentifier = yamlConfiguration?.bundleIdentifier ??
+                result.1?.bundleIdentifier ??
                 MobileAppManifestGenerator.suggestedBundleIdentifier(for: appName)
             deploymentTarget = result.1?.deploymentTarget ?? "16.0"
             targetName = result.1?.executableTarget ??
@@ -291,7 +291,11 @@ struct MobileAppManifestSetupView: View {
                     URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent
                 } ?? "App"
             frameworksText = (result.1?.frameworks ?? result.0.frameworks).joined(separator: ", ")
-            resourcesText = (result.1?.resources?.map(\.path) ?? result.0.resourcePaths).joined(separator: "\n")
+            let yamlResources = yamlConfiguration?.resources ?? []
+            let selectedResources = !yamlResources.isEmpty
+                ? yamlResources
+                : (result.1?.resources?.map(\.path) ?? result.0.resourcePaths)
+            resourcesText = selectedResources.joined(separator: "\n")
             sourcePathsText = (result.1?.targets.first?.sources ?? result.0.sourceFiles).joined(separator: "\n")
             headerPathsText = (result.1?.targets.first?.headerSearchPaths ?? []).joined(separator: "\n")
             infoPlistPath = result.1?.infoPlist ?? result.0.infoPlistPath ?? ""
