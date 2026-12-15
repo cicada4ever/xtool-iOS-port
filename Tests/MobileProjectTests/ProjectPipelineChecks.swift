@@ -433,6 +433,26 @@ private func workspaceChecks(in root: URL) throws {
         try MobileProject(root: emptyProjectRoot).validate()
         throw NSError(domain: "TEST FAILED: empty folder was accepted as a project", code: 1)
     } catch MobileBuildBackendError.backendUnavailable { }
+
+    let xtoolProjectRoot = root.appendingPathComponent("ExistingXToolProject", isDirectory: true)
+    try fm.createDirectory(at: xtoolProjectRoot, withIntermediateDirectories: true)
+    try "name: ExistingProject\n".write(
+        to: xtoolProjectRoot.appendingPathComponent("xtool.yml"),
+        atomically: true,
+        encoding: .utf8
+    )
+    try MobileProject(root: xtoolProjectRoot).validate()
+
+    let mixedLanguageRoot = root.appendingPathComponent("MixedLanguageProject", isDirectory: true)
+    let mixedSources = mixedLanguageRoot.appendingPathComponent("Sources", isDirectory: true)
+    try fm.createDirectory(at: mixedSources, withIntermediateDirectories: true)
+    try "int main(void) { return 0; }\n".write(
+        to: mixedSources.appendingPathComponent("main.c"),
+        atomically: true,
+        encoding: .utf8
+    )
+    try MobileProject(root: mixedLanguageRoot).validate()
+
     try swiftShimChecks(in: root.appendingPathComponent("shim-tests"))
     let endpoint = try MobileConnectionSettings.codexEndpoint("  https://host.example:8443/codex  ")
     try require(endpoint.scheme == "wss" && endpoint.port == 8443 && endpoint.path == "/codex", "pasted HTTPS proxy address normalizes to secure WebSocket")

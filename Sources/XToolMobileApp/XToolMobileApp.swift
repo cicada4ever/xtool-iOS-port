@@ -24,6 +24,8 @@ private struct IPABuilderView: View {
     @State private var selectedTab: WorkspaceTab = .project
     @State private var savedProjects: [SavedMobileProject] = []
     @State private var projectLibraryError = ""
+    @State private var projectImportError = ""
+    @State private var showingProjectImportError = false
     @State private var selectedProjectID: UUID?
     @State private var pendingProjectDraft: ProjectCreationDraft?
     @State private var showingProjectCreation = false
@@ -150,6 +152,11 @@ extension IPABuilderView {
             .toolbar { workspaceToolbar }
         }
         .preferredColorScheme(preferredColorScheme)
+        .alert("Couldn’t add project", isPresented: $showingProjectImportError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(projectImportError)
+        }
         .onChange(of: appName) { newName in
             updateSelectedProjectName(newName)
         }
@@ -716,11 +723,20 @@ extension IPABuilderView {
                 error: &coordinationError
             ) { readableURL in
                 do {
-                    try MobileProject(root: readableURL).validate()
-                    importedRecord = try MobileProjectLibraryStore.create(
+                    // Copy while the File Provider URL is coordinated and its
+                    // security scope is active. Validate the app-owned copy,
+                    // not the provider's temporary/virtual directory URL.
+                    let record = try MobileProjectLibraryStore.create(
                         from: readableURL,
                         draft: draft
                     )
+                    do {
+                        try MobileProject(root: record.sourceRoot).validate()
+                        importedRecord = record
+                    } catch {
+                        try? FileManager.default.removeItem(at: record.containerURL)
+                        throw error
+                    }
                 } catch {
                     importError = error
                 }
@@ -730,14 +746,16 @@ extension IPABuilderView {
             if let importError { throw importError }
             guard let record = importedRecord else {
                 throw MobileProjectBuildError.invalid(
-                    "The selected folder could not be read. Re-select the complete source folder and try again."
+                    "The selected folder could not be copied. Choose the folder that contains the source files and try again."
                 )
             }
             try registerProject(record)
             pendingProjectDraft = nil
         } catch {
-            appendLog("Could not import project from Files: \(error.localizedDescription)")
-            manifestSetupReason = error.localizedDescription
+            let message = error.localizedDescription
+            appendLog("Could not import project from Files: \(message)")
+            projectImportError = message
+            showingProjectImportError = true
         }
     }
 
@@ -761,7 +779,10 @@ extension IPABuilderView {
             try registerProject(record)
             pendingProjectDraft = nil
         } catch {
-            appendLog("Could not add GitHub project to the library: \(error.localizedDescription)")
+            let message = error.localizedDescription
+            appendLog("Could not add GitHub project to the library: \(message)")
+            projectImportError = message
+            showingProjectImportError = true
         }
     }
 

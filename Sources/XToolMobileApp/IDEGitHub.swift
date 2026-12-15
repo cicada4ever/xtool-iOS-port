@@ -348,11 +348,24 @@ final class IDEGitHubClient: ObservableObject {
 
     func synchronize(repository input: String, branch requestedBranch: String, root: URL) async throws {
         var repository = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        if repository.hasPrefix("https://github.com/") {
-            repository = String(repository.dropFirst("https://github.com/".count))
+        var branchFromURL = ""
+        if let components = URLComponents(string: repository),
+           let host = components.host?.lowercased(),
+           host == "github.com" || host == "www.github.com" {
+            let pathParts = components.path.split(separator: "/").map(String.init)
+            if pathParts.count >= 2 {
+                repository = pathParts[0] + "/" + pathParts[1]
+                if pathParts.count >= 4, pathParts[2] == "tree" {
+                    branchFromURL = pathParts.dropFirst(3).joined(separator: "/")
+                }
+            }
+        } else {
+            if repository.hasPrefix("https://github.com/") {
+                repository = String(repository.dropFirst("https://github.com/".count))
+            }
+            while repository.hasSuffix("/") { repository.removeLast() }
+            if repository.hasSuffix(".git") { repository.removeLast(4) }
         }
-        while repository.hasSuffix("/") { repository.removeLast() }
-        if repository.hasSuffix(".git") { repository.removeLast(4) }
 
         let parts = repository.split(separator: "/")
         guard parts.count == 2,
@@ -377,7 +390,9 @@ final class IDEGitHubClient: ObservableObject {
             subtitle: "Resolving repository branch"
         )
         let requestedBranch = requestedBranch.trimmingCharacters(in: .whitespacesAndNewlines)
-        let branch = requestedBranch.isEmpty ? (repo["default_branch"] as? String ?? "main") : requestedBranch
+        let branch = !requestedBranch.isEmpty
+            ? requestedBranch
+            : (!branchFromURL.isEmpty ? branchFromURL : (repo["default_branch"] as? String ?? "main"))
         let commitObject = try await api(prefix + "/commits/" + component(branch))
         MobileBackgroundExecution.shared.updateProgress(
             completed: 2,

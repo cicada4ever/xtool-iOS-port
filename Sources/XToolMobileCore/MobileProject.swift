@@ -35,13 +35,37 @@ public struct MobileProject: Sendable, Hashable {
             atPath: root.appendingPathComponent(MobileAppManifest.filename).path
         )
         let hasSwiftPackageManifest = fileManager.fileExists(atPath: packageManifest.path)
-        if !hasMobileManifest && !hasSwiftPackageManifest {
-            let discovery = try MobileAppManifestGenerator.discover(in: root)
-            guard !discovery.swiftSources.isEmpty else {
-                throw MobileBuildBackendError.backendUnavailable(
-                    "Select a folder containing xtool-mobile.json, Package.swift, or Swift app source files"
-                )
+        let hasXToolConfiguration = fileManager.fileExists(atPath: xtoolConfiguration.path)
+
+        // Project creation must not be restricted to folders that can already
+        // be auto-configured as SwiftUI apps. Existing xtool projects and
+        // mixed-language Xcode/SwiftPM source trees are valid imports; build
+        // readiness is handled later by project setup.
+        if hasMobileManifest || hasSwiftPackageManifest || hasXToolConfiguration {
+            return
+        }
+
+        let sourceExtensions: Set<String> = [
+            "swift", "m", "mm", "c", "cc", "cpp", "cxx", "h", "hh", "hpp", "metal"
+        ]
+        guard let enumerator = fileManager.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+        ) else {
+            throw MobileBuildBackendError.backendUnavailable("The selected project folder could not be read")
+        }
+
+        for case let fileURL as URL in enumerator {
+            guard sourceExtensions.contains(fileURL.pathExtension.lowercased()) else { continue }
+            let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey])
+            if values?.isRegularFile == true {
+                return
             }
         }
+
+        throw MobileBuildBackendError.backendUnavailable(
+            "Select a folder containing xtool-mobile.json, xtool.yml, Package.swift, or supported app source files"
+        )
     }
 }
