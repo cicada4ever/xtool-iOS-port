@@ -322,6 +322,7 @@ private func manifestGeneratorChecks(in root: URL) throws {
     try require(discovery.entryPoints.first?.typeName == "DemoApp", "infer the @main app type")
     try require(discovery.entryPoints.first?.parseAsLibrary == true, "@main apps require library parsing")
     try require(discovery.frameworks.contains("SwiftUI"), "detect SwiftUI framework imports")
+    try require(discovery.sourceFiles.count == 2, "track all supported compile sources separately from Swift-only sources")
 
     let resourcesDirectory = root.appendingPathComponent("Resources", isDirectory: true)
     try fm.createDirectory(at: resourcesDirectory, withIntermediateDirectories: true)
@@ -341,6 +342,7 @@ private func manifestGeneratorChecks(in root: URL) throws {
         encoding: .utf8
     )
 
+    try require(discovery.resourcePaths.contains("Resources/Info.txt"), "discover files in conventional resource folders")
     let generatedURL = try MobileAppManifestGenerator.createIfMissing(in: root)
     try require(generatedURL?.lastPathComponent == MobileAppManifest.filename, "write a generated manifest")
     let manifest = try MobileAppManifest.load(from: root)
@@ -392,12 +394,52 @@ private func manifestGeneratorChecks(in root: URL) throws {
         .write(to: multipleSources.appendingPathComponent("SecondApp.swift"), atomically: true, encoding: .utf8)
     let multipleDiscovery = try MobileAppManifestGenerator.discover(in: multipleRoot)
     try require(multipleDiscovery.entryPoints.count == 2, "discover both app entry points")
-    let multipleManifestURL = try MobileAppManifestGenerator.createIfMissing(in: multipleRoot)
-    try require(multipleManifestURL?.lastPathComponent == MobileAppManifest.filename,
-        "generate configuration automatically when multiple app entry points exist")
+    do {
+        _ = try MobileAppManifestGenerator.createIfMissing(in: multipleRoot)
+        throw NSError(domain: "TEST FAILED: ambiguous app entry points were silently selected", code: 1)
+    } catch MobileAppManifestGenerator.GenerationError.entryPointSelectionRequired(let paths) {
+        try require(paths.count == 2, "report every ambiguous app entry point to the setup editor")
+    }
+    try require(!fm.fileExists(atPath: multipleRoot.appendingPathComponent(MobileAppManifest.filename).path),
+        "do not save a manifest until the user chooses between multiple app targets")
+    let multipleManifestURL = try MobileAppManifestGenerator.create(
+        in: multipleRoot,
+        discovery: multipleDiscovery,
+        configuration: MobileAppManifestGenerator.Configuration(
+            entryPointPath: "Sources/FirstApp.swift",
+            appName: "Multiple Apps",
+            bundleIdentifier: "com.example.multipleapps",
+            deploymentTarget: "16.0",
+            targetName: "FirstApp"
+        )
+    )
     let multipleManifest = try MobileAppManifest.load(from: multipleRoot)
-    try require(multipleManifest.executableTarget == "FirstApp",
-        "choose the first discovered app target as a deterministic default")
+    try require(multipleManifestURL.lastPathComponent == MobileAppManifest.filename && multipleManifest.executableTarget == "FirstApp",
+        "save the user-selected app target")
+    try require(!multipleManifest.targets[0].sources.contains("Sources/SecondApp.swift"),
+        "exclude the unselected executable entry point")
+
+    let nativeRoot = root.appendingPathComponent("NativeApp", isDirectory: true)
+    try fm.createDirectory(at: nativeRoot, withIntermediateDirectories: true)
+    try "#import <UIKit/UIKit.h>\\nint main(int argc, char *argv[]) { return UIApplicationMain(argc, argv, nil, nil); }\\n"
+        .write(to: nativeRoot.appendingPathComponent("main.m"), atomically: true, encoding: .utf8)
+    let nativeDiscovery = try MobileAppManifestGenerator.discover(in: nativeRoot)
+    try require(nativeDiscovery.sourceFiles == ["main.m"], "discover Objective-C app source files")
+    try require(nativeDiscovery.entryPoints.first?.path == "main.m", "detect a native main() entry point")
+    try require(nativeDiscovery.frameworks.contains("UIKit"), "detect frameworks imported by Objective-C")
+    let nativeManifestURL = try MobileAppManifestGenerator.create(
+        in: nativeRoot,
+        discovery: nativeDiscovery,
+        configuration: MobileAppManifestGenerator.Configuration(
+            entryPointPath: "main.m",
+            appName: "Native App",
+            bundleIdentifier: "com.example.nativeapp",
+            deploymentTarget: "16.0",
+            targetName: "NativeApp"
+        )
+    )
+    let nativeManifest = try MobileAppManifest.load(from: nativeManifestURL)
+    try require(nativeManifest.targets.first?.sources == ["main.m"], "generate a build manifest for a native Objective-C app")
 
     let topLevelRoot = root.appendingPathComponent("TopLevelApp", isDirectory: true)
     try fm.createDirectory(at: topLevelRoot, withIntermediateDirectories: true)
