@@ -253,7 +253,7 @@ struct MobileAppManifestSetupView: View {
                 self.bundleIdentifier = bundleIdentifier
             }
             if !configuration.resources.isEmpty {
-                resourcesText = configuration.resources.joined(separator: "\\n")
+                resourcesText = configuration.resources.joined(separator: "\n")
             }
             errorMessage = "Imported \(selectedURL.lastPathComponent). Save the configuration to apply its settings."
         } catch {
