@@ -77,6 +77,21 @@ public struct MobileAppManifest: Codable, Sendable {
             )
         }
         var manifest = try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
+        // A standard xtool.yml remains the source of truth for its supported
+        // metadata even when a mobile manifest was generated earlier.
+        if let xtoolConfiguration = try MobileXToolYAMLConfiguration.load(from: root) {
+            if let bundleIdentifier = xtoolConfiguration.bundleIdentifier {
+                manifest.bundleIdentifier = bundleIdentifier
+            }
+            if !xtoolConfiguration.resources.isEmpty {
+                manifest.resources = xtoolConfiguration.resources.map { path in
+                    Resource(
+                        path: path,
+                        destination: URL(fileURLWithPath: path).lastPathComponent
+                    )
+                }
+            }
+        }
         // Validate user-controlled URLs/checksums before any network access.
         _ = try manifest.allOrderedTargets()
         try manifest.applyBinaryFrameworks(projectRoot: root)
