@@ -107,10 +107,9 @@ public enum MobileAppManifestGenerator {
         guard !discovery.swiftSources.isEmpty else {
             throw GenerationError.noSwiftSources
         }
-        guard discovery.entryPoints.count <= 1 else {
-            throw GenerationError.entryPointSelectionRequired(discovery.entryPoints.map(\.path))
-        }
-
+        // Multiple app entry points are common in multi-target repositories.
+        // Pick a deterministic default so project creation never blocks on
+        // configuration questions; the user can change the target later.
         let entryPoint: EntryPoint
         if let detected = discovery.entryPoints.first {
             entryPoint = detected
@@ -315,8 +314,12 @@ public enum MobileAppManifestGenerator {
             targets: [target]
         )
         manifest.frameworks = effectiveDiscovery.frameworks
-        manifest.shortVersion = "1.0.0"
-        manifest.buildVersion = "1"
+        // Editing build settings must not reset the app's persisted version.
+        let existingManifestURL = root.appendingPathComponent(MobileAppManifest.filename)
+        let existingManifest = (try? Data(contentsOf: existingManifestURL))
+            .flatMap { try? JSONDecoder().decode(MobileAppManifest.self, from: $0) }
+        manifest.shortVersion = existingManifest?.shortVersion ?? "1.0.0"
+        manifest.buildVersion = existingManifest?.buildVersion ?? "1"
 
         _ = try manifest.allOrderedTargets()
         let encoder = JSONEncoder()

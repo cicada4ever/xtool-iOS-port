@@ -160,6 +160,9 @@ extension IPABuilderView {
         .onChange(of: appName) { newName in
             updateSelectedProjectName(newName)
         }
+        .onChange(of: "\(versionMajor).\(versionMinor).\(versionPatch)") { _ in
+            saveSelectedAppVersion()
+        }
         .fileImporter(
             isPresented: $showingProjectImporter,
             allowedContentTypes: [.folder],
@@ -808,9 +811,10 @@ extension IPABuilderView {
         guard !isBuildingProject else { return }
         selectedProjectID = record.id
         appName = record.name
-        versionMajor = 1
-        versionMinor = 0
-        versionPatch = 0
+        let restoredVersion = persistedAppVersion(for: record)
+        versionMajor = restoredVersion.major
+        versionMinor = restoredVersion.minor
+        versionPatch = restoredVersion.patch
         latestIPA = nil
         latestSourceCheckout = record.source == .github
             ? IDEGitHubClient.checkout(in: record.sourceRoot)
@@ -868,6 +872,48 @@ extension IPABuilderView {
         guard !cleanName.isEmpty, cleanName != record.name else { return }
         record.name = cleanName
         try? MobileProjectLibraryStore.update(record, in: &savedProjects)
+    }
+
+    private func persistedAppVersion(for record: SavedMobileProject) -> (major: Int, minor: Int, patch: Int) {
+        let manifestURL = record.sourceRoot.appendingPathComponent(MobileAppManifest.filename)
+        let manifestVersion: String? = (try? Data(contentsOf: manifestURL))
+            .flatMap { try? JSONDecoder().decode(MobileAppManifest.self, from: $0) }
+            .flatMap { $0.shortVersion }
+        let version = record.appVersion ?? manifestVersion ?? "1.0.0"
+        let values = version.split(separator: ".", omittingEmptySubsequences: false).compactMap { Int($0) }
+        guard values.count == 3, values.allSatisfy({ (0...100).contains($0) }) else {
+            return (1, 0, 0)
+        }
+        return (values[0], values[1], values[2])
+    }
+
+    private func saveSelectedAppVersion() {
+        guard let record = selectedProjectRecord else { return }
+        let version = "\(versionMajor).\(versionMinor).\(versionPatch)"
+        do {
+            try persistAppVersion(version, for: record)
+        } catch {
+            appendLog("Could not save the project version: \(error.localizedDescription)")
+        }
+    }
+
+    private func persistAppVersion(_ version: String, for record: SavedMobileProject) throws {
+        let manifestURL = record.sourceRoot.appendingPathComponent(MobileAppManifest.filename)
+        if FileManager.default.fileExists(atPath: manifestURL.path) {
+            var manifest = try JSONDecoder().decode(
+                MobileAppManifest.self,
+                from: Data(contentsOf: manifestURL)
+            )
+            manifest.shortVersion = version
+            manifest.buildVersion = version
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(manifest).write(to: manifestURL, options: .atomic)
+        }
+
+        var updatedRecord = record
+        updatedRecord.appVersion = version
+        try MobileProjectLibraryStore.update(updatedRecord, in: &savedProjects)
     }
 
     private func updateProjectIcon(_ path: String?, slot: MobileProjectIconSlot) {
@@ -931,8 +977,9 @@ extension IPABuilderView {
                 }
             } catch {
                 manifestSetupReason = error.localizedDescription
-                appendLog("Automatic project configuration needs input: \(error.localizedDescription)")
-                presentManifestSetup(for: root)
+                appendLog("Automatic project configuration could not be completed: \(error.localizedDescription)")
+                // Keep the project open. Manual configuration remains available
+                // from the optional Project Configuration button.
             }
             isPreparingManifest = false
         }
@@ -1033,7 +1080,8 @@ extension IPABuilderView {
             let selectedAppName = appName.trimmingCharacters(in: .whitespacesAndNewlines)
                 .isEmpty ? record.name : appName.trimmingCharacters(in: .whitespacesAndNewlines)
             let selectedAppVersion = "\(versionMajor).\(versionMinor).\(versionPatch)"
-            var updatedRecord = record
+            try persistAppVersion(selectedAppVersion, for: record)
+            var updatedRecord = selectedProjectRecord ?? record
             updatedRecord.name = selectedAppName
             try MobileProjectLibraryStore.update(updatedRecord, in: &savedProjects)
 

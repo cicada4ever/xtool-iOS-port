@@ -291,6 +291,29 @@ private func manifestGeneratorChecks(in root: URL) throws {
     try require(!manifest.targets[0].sources.contains("Package.swift"), "never compile the SwiftPM manifest as app source")
     try require(!manifest.targets[0].sources.contains("UnitTests/DemoAppTests.swift"), "never include test sources in the app target")
     try require(!manifest.bundleIdentifier.contains("_"), "generated bundle identifier uses valid separators")
+    var versionedManifest = try MobileAppManifest.load(from: root)
+    versionedManifest.shortVersion = "3.4.5"
+    versionedManifest.buildVersion = "27"
+    let versionEncoder = JSONEncoder()
+    try versionEncoder.encode(versionedManifest).write(
+        to: root.appendingPathComponent(MobileAppManifest.filename),
+        options: .atomic
+    )
+    _ = try MobileAppManifestGenerator.create(
+        in: root,
+        discovery: discovery,
+        configuration: MobileAppManifestGenerator.Configuration(
+            entryPointPath: "Sources/DemoApp/DemoApp.swift",
+            appName: "Demo",
+            bundleIdentifier: "com.example.demo",
+            deploymentTarget: "16.0",
+            targetName: "DemoApp"
+        ),
+        overwriteExisting: true
+    )
+    let editedManifest = try MobileAppManifest.load(from: root)
+    try require(editedManifest.shortVersion == "3.4.5" && editedManifest.buildVersion == "27",
+        "editing project configuration preserves the saved app version and build number")
     let secondGeneration = try MobileAppManifestGenerator.createIfMissing(in: root)
     try require(secondGeneration == nil, "do not overwrite an existing manifest")
 
@@ -303,12 +326,12 @@ private func manifestGeneratorChecks(in root: URL) throws {
         .write(to: multipleSources.appendingPathComponent("SecondApp.swift"), atomically: true, encoding: .utf8)
     let multipleDiscovery = try MobileAppManifestGenerator.discover(in: multipleRoot)
     try require(multipleDiscovery.entryPoints.count == 2, "discover both app entry points")
-    do {
-        _ = try MobileAppManifestGenerator.createIfMissing(in: multipleRoot)
-        throw NSError(domain: "TEST FAILED: multiple app entry points were chosen silently", code: 1)
-    } catch MobileAppManifestGenerator.GenerationError.entryPointSelectionRequired(let paths) {
-        try require(paths.count == 2, "ask the user to choose among multiple app entry points")
-    }
+    let multipleManifestURL = try MobileAppManifestGenerator.createIfMissing(in: multipleRoot)
+    try require(multipleManifestURL?.lastPathComponent == MobileAppManifest.filename,
+        "generate configuration automatically when multiple app entry points exist")
+    let multipleManifest = try MobileAppManifest.load(from: multipleRoot)
+    try require(multipleManifest.executableTarget == "FirstApp",
+        "choose the first discovered app target as a deterministic default")
 
     let topLevelRoot = root.appendingPathComponent("TopLevelApp", isDirectory: true)
     try fm.createDirectory(at: topLevelRoot, withIntermediateDirectories: true)

@@ -20,6 +20,8 @@ struct SavedMobileProject: Identifiable, Codable, Hashable, Sendable {
     var tintedIconPath: String?
     var createdAt: Date
     var lastOpenedAt: Date
+    /// Last app version selected for this project, persisted independently of view state.
+    var appVersion: String? = nil
 
     var sourceRoot: URL {
         URL(fileURLWithPath: sourceRootPath, isDirectory: true)
