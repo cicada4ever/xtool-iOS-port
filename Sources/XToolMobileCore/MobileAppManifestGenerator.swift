@@ -65,8 +65,8 @@ public enum MobileAppManifestGenerator {
             case .projectDirectoryUnavailable:
                 "The selected project folder could not be read."
             case .noSwiftSources:
-                "No Swift source files were found. " +
-                "Add a Swift app target before generating the XTool configuration."
+                "No supported Swift, C, or Objective-C source files were found. " +
+                "Add an app source target before generating the XTool configuration."
             case .noAppEntryPoint:
                 "XTool could not identify a launchable app entry point. " +
                 "Add an @main App or main.swift file, or select the SwiftUI root View during project setup. " +
@@ -119,7 +119,7 @@ public enum MobileAppManifestGenerator {
 
         // Multiple launch points require an explicit choice in the setup editor.
         if discovery.entryPoints.count > 1 {
-            throw GenerationError.entryPointSelectionRequired(discovery.entryPoints.map(\\.path))
+            throw GenerationError.entryPointSelectionRequired(discovery.entryPoints.map(\.path))
         }
 
         // Prefer an explicit app entry point. If the project only defines a
@@ -161,7 +161,7 @@ public enum MobileAppManifestGenerator {
         )
     }
 
-    /// Inspects Swift sources without executing the project or evaluating its package manifest.
+    /// Inspects supported source files without executing the project or evaluating its package manifest.
     public static func discover(in root: URL) throws -> Discovery {
         let fileManager = FileManager.default
         let standardizedRoot = root.standardizedFileURL
