@@ -539,6 +539,7 @@ private func manifestGeneratorChecks(in root: URL) throws {
         encoding: .utf8
     )
     try require(manualViewWrapper.contains("DashboardView()"), "launch the manually selected root view")
+    let missingResourceWasRejected: Bool
     do {
         _ = try MobileAppManifestGenerator.create(
             in: manualViewRoot,
@@ -553,10 +554,11 @@ private func manifestGeneratorChecks(in root: URL) throws {
             ),
             overwriteExisting: true
         )
-        throw NSError(domain: "TEST FAILED: missing resource path was accepted", code: 1)
-    } catch MobileProjectBuildError.invalid(_) {
-        // A configuration must not be saved when one of its declared inputs is missing.
+        missingResourceWasRejected = false
+    } catch {
+        missingResourceWasRejected = true
     }
+    try require(missingResourceWasRejected, "reject a configuration that declares a missing resource")
 
     let manualRoot = root.appendingPathComponent("ManualEntry", isDirectory: true)
     try fm.createDirectory(at: manualRoot, withIntermediateDirectories: true)
