@@ -16,6 +16,9 @@ struct MobileAppManifestSetupView: View {
     @State private var entryPointPath = ""
     @State private var frameworksText = ""
     @State private var resourcesText = ""
+    @State private var sourcePathsText = ""
+    @State private var headerPathsText = ""
+    @State private var infoPlistPath = ""
     @State private var manualEntryPointIsValid = false
     @State private var isScanning = true
     @State private var isSaving = false
@@ -58,6 +61,17 @@ struct MobileAppManifestSetupView: View {
             }
 
             Section("Build inputs") {
+                TextField("Source files or folders (one per line)", text: $sourcePathsText, axis: .vertical)
+                    .lineLimit(3...7)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                TextField("Header search folders (one per line)", text: $headerPathsText, axis: .vertical)
+                    .lineLimit(1...4)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                TextField("Info.plist path (optional)", text: $infoPlistPath)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                 TextField("Additional frameworks (comma separated)", text: $frameworksText, axis: .vertical)
                     .lineLimit(1...3)
                     .textInputAutocapitalization(.never)
@@ -268,6 +282,9 @@ struct MobileAppManifestSetupView: View {
                 } ?? "App"
             frameworksText = (result.1?.frameworks ?? result.0.frameworks).joined(separator: ", ")
             resourcesText = (result.1?.resources?.map(\.path) ?? result.0.resourcePaths).joined(separator: "\n")
+            sourcePathsText = (result.1?.targets.first?.sources ?? result.0.sourceFiles).joined(separator: "\n")
+            headerPathsText = (result.1?.targets.first?.headerSearchPaths ?? []).joined(separator: "\n")
+            infoPlistPath = result.1?.infoPlist ?? (FileManager.default.fileExists(atPath: root.appendingPathComponent("Info.plist").path) ? "Info.plist" : "")
 
             if let existing = result.1,
                let existingTarget = existing.targets.first,
@@ -354,7 +371,16 @@ struct MobileAppManifestSetupView: View {
                         .components(separatedBy: .newlines)
                         .flatMap { $0.components(separatedBy: ",") }
                         .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                        .filter { !$0.isEmpty }
+                        .filter { !$0.isEmpty },
+                    sourcePaths: sourcePathsText
+                        .components(separatedBy: .newlines)
+                        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .filter { !$0.isEmpty },
+                    headerSearchPaths: headerPathsText
+                        .components(separatedBy: .newlines)
+                        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .filter { !$0.isEmpty },
+                    infoPlistPath: infoPlistPath
                 ),
                 overwriteExisting: true
             )
