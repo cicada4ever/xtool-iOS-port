@@ -319,9 +319,6 @@ public enum MobileAppManifestGenerator {
         // Standard xtool.yml metadata is carried into the mobile manifest.
         // Its "version" is the YAML schema version, not the app's marketing version.
         if let xtoolConfiguration = try MobileXToolYAMLConfiguration.load(from: root) {
-            if let bundleIdentifier = xtoolConfiguration.bundleIdentifier {
-                manifest.bundleIdentifier = bundleIdentifier
-            }
             if !xtoolConfiguration.resources.isEmpty {
                 manifest.resources = xtoolConfiguration.resources.map { path in
                     MobileAppManifest.Resource(
