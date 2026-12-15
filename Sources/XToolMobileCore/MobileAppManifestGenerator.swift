@@ -156,6 +156,7 @@ public enum MobileAppManifestGenerator {
 
         let requestedAppName = appName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let resolvedAppName = requestedAppName.isEmpty ? discovery.projectName : requestedAppName
+        let xtoolConfiguration = try MobileXToolYAMLConfiguration.load(from: root)
 
         return try create(
             in: root,
@@ -163,7 +164,8 @@ public enum MobileAppManifestGenerator {
             configuration: Configuration(
                 entryPointPath: entryPoint.path,
                 appName: resolvedAppName,
-                bundleIdentifier: Self.suggestedBundleIdentifier(for: resolvedAppName),
+                bundleIdentifier: xtoolConfiguration?.bundleIdentifier ??
+                    Self.suggestedBundleIdentifier(for: resolvedAppName),
                 deploymentTarget: "16.0",
                 targetName: entryPoint.typeName
             )
@@ -314,6 +316,21 @@ public enum MobileAppManifestGenerator {
             targets: [target]
         )
         manifest.frameworks = effectiveDiscovery.frameworks
+        // Standard xtool.yml metadata is carried into the mobile manifest.
+        // Its "version" is the YAML schema version, not the app's marketing version.
+        if let xtoolConfiguration = try MobileXToolYAMLConfiguration.load(from: root) {
+            if let bundleIdentifier = xtoolConfiguration.bundleIdentifier {
+                manifest.bundleIdentifier = bundleIdentifier
+            }
+            if !xtoolConfiguration.resources.isEmpty {
+                manifest.resources = xtoolConfiguration.resources.map { path in
+                    MobileAppManifest.Resource(
+                        path: path,
+                        destination: URL(fileURLWithPath: path).lastPathComponent
+                    )
+                }
+            }
+        }
         // Editing build settings must not reset the app's persisted version.
         let existingManifestURL = root.appendingPathComponent(MobileAppManifest.filename)
         let existingManifest = (try? Data(contentsOf: existingManifestURL))
