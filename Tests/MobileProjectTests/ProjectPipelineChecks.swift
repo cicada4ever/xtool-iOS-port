@@ -505,6 +505,8 @@ private func manifestGeneratorChecks(in root: URL) throws {
     )
     try manualPlist.write(to: manualViewRoot.appendingPathComponent("Info.plist"))
     let manualViewDiscovery = try MobileAppManifestGenerator.discover(in: manualViewRoot)
+    try require(manualViewDiscovery.infoPlistPath == "Info.plist", "detect a custom project Info.plist")
+    try require(!manualViewDiscovery.resourcePaths.contains("Info.plist"), "do not package Info.plist twice as an ordinary resource")
     let manualViewManifestURL = try MobileAppManifestGenerator.create(
         in: manualViewRoot,
         discovery: manualViewDiscovery,
