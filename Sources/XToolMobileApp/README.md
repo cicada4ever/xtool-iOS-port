@@ -54,7 +54,10 @@ project name, then writes a build manifest automatically. Existing root-level
 xtool.yml or xtool.yaml files are detected and their bundleID and resource
 declarations are carried into the mobile manifest. The optional Project
 Configuration screen also lets you choose a YAML file from Files; the selected
-file is copied into the project as xtool.yml before saving. A simple SwiftUI
+file is copied into the project as xtool.yml before saving. If no Swift app
+entry point or root SwiftUI view can be inferred, setup still writes a mobile
+manifest and a small generated starter app entry point. Replace that placeholder
+with the project's real UI before treating it as a finished app. A simple SwiftUI
 source-only project with a recognizable root view such as ContentView can
 also receive a generated @main app wrapper. When discovery is ambiguous or
 needs a manual choice, XTool opens the native project-configuration form; Save
