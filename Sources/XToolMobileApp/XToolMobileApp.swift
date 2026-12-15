@@ -664,6 +664,9 @@ extension IPABuilderView {
         selectedProjectID = nil
         pendingProjectDraft = nil
         projectLibraryError = ""
+        previousBuildLog = nil
+        latestSourceCheckout = nil
+        sourceRefreshMessage = ""
         toolchain = nil
         attemptedRuntimeDiscovery = false
         runtimeStatus = "The SDK/runtime was deleted. It will be prepared again before the next build."
@@ -911,6 +914,17 @@ extension IPABuilderView {
 
     private func buildProjectIPA() async {
         guard !isBuildingProject else { return }
+
+        if toolchain == nil {
+            if !isPreparingBundledRuntime &&
+                (!attemptedRuntimeDiscovery || runtimeStatus.hasPrefix("Could not prepare")) {
+                attemptedRuntimeDiscovery = false
+                discoverBundledRuntimeIfNeeded()
+            }
+            appendLog("The bundled iOS SDK/runtime is not ready. \(runtimeStatus) Build again when preparation finishes.")
+            return
+        }
+
         isBuildingProject = true
         defer {
             isBuildingProject = false
