@@ -13,6 +13,8 @@ struct MobileAppManifestSetupView: View {
     @State private var deploymentTarget = "16.0"
     @State private var targetName = ""
     @State private var entryPointPath = ""
+    @State private var frameworksText = ""
+    @State private var resourcesText = ""
     @State private var manualEntryPointIsValid = false
     @State private var isScanning = true
     @State private var isSaving = false
@@ -54,6 +56,20 @@ struct MobileAppManifestSetupView: View {
                 )
             }
 
+            Section("Build inputs") {
+                TextField("Additional frameworks (comma separated)", text: $frameworksText, axis: .vertical)
+                    .lineLimit(1...3)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                TextField("Resource paths (one per line)", text: $resourcesText, axis: .vertical)
+                    .lineLimit(2...5)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Text("Detected frameworks and files are prefilled. Add anything the scanner could not identify, using paths relative to the project folder.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Existing XTool configuration") {
                 Button {
                     showingXToolYAMLImporter = true
@@ -89,40 +105,40 @@ struct MobileAppManifestSetupView: View {
                                 .multilineTextAlignment(.trailing)
                                 .lineLimit(2)
                         }
-                    } else if !discovery.swiftSources.isEmpty {
+                    } else if !discovery.sourceFiles.isEmpty {
                         Picker("App source file", selection: $entryPointPath) {
-                            ForEach(discovery.swiftSources, id: \.self) { path in
+                            ForEach(discovery.sourceFiles, id: \.self) { path in
                                 Text(path).tag(path)
                             }
                         }
                         .onChange(of: entryPointPath) { selectedPath in
-                            if let entryPoint = discovery.entryPoints.first(where: { $0.path == selectedPath }) {
-                                targetName = entryPoint.typeName
-                            } else {
-                                targetName = URL(fileURLWithPath: selectedPath)
-                                    .deletingPathExtension()
-                                    .lastPathComponent
-                            }
+                            targetName = URL(fileURLWithPath: selectedPath)
+                                .deletingPathExtension()
+                                .lastPathComponent
                             validateManualEntryPoint(selectedPath, discovery: discovery)
                         }
-                        Text(
-                            "No @main app was detected. Choose the Swift file that defines your real root View. " +
-                            "XTool will create an app entry point that launches that view."
-                        )
+                        Text("No launch point was detected automatically. Select the file containing @main, main.swift, a native main() function, or your root SwiftUI View.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
-                        Text("No Swift source files were found. Add your app source files and reopen project setup.")
+                        Text("No supported Swift, C, or Objective-C source files were found. You can still review the project, but it cannot be configured as a native app target yet.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
+
+                    TextField("Entry point file path", text: $entryPointPath)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .onChange(of: entryPointPath) { selectedPath in
+                            validateManualEntryPoint(selectedPath, discovery: discovery)
+                        }
 
                     TextField("App target name", text: $targetName)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
 
-                    LabeledContent("Swift files") {
-                        Text("\(discovery.swiftSources.count)")
+                    LabeledContent("Source files") {
+                        Text("\(discovery.sourceFiles.count)")
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
@@ -246,16 +262,18 @@ struct MobileAppManifestSetupView: View {
             deploymentTarget = result.1?.deploymentTarget ?? "16.0"
             targetName = result.1?.executableTarget ??
                 result.0.entryPoints.first?.typeName ??
-                result.0.swiftSources.first.map {
+                result.0.sourceFiles.first.map {
                     URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent
                 } ?? "App"
+            frameworksText = (result.1?.frameworks ?? result.0.frameworks).joined(separator: ", ")
+            resourcesText = (result.1?.resources?.map(\.path) ?? result.0.resourcePaths).joined(separator: "\n")
 
             if let existing = result.1,
                let existingTarget = existing.targets.first,
                let selected = result.0.entryPoints.first(where: { existingTarget.sources.contains($0.path) }) {
                 entryPointPath = selected.path
             } else {
-                entryPointPath = result.0.entryPoints.first?.path ?? result.0.swiftSources.first ?? ""
+                entryPointPath = result.0.entryPoints.first?.path ?? result.0.sourceFiles.first ?? ""
             }
             validateManualEntryPoint(entryPointPath, discovery: result.0)
         } catch {
@@ -270,6 +288,7 @@ struct MobileAppManifestSetupView: View {
         discovery: MobileAppManifestGenerator.Discovery
     ) {
         guard !discovery.entryPoints.contains(where: { $0.path == path }),
+              discovery.sourceFiles.contains(path),
               !path.isEmpty else {
             manualEntryPointIsValid = false
             return
@@ -281,6 +300,14 @@ struct MobileAppManifestSetupView: View {
         }
         guard let source = try? String(contentsOf: url, encoding: .utf8) else {
             manualEntryPointIsValid = false
+            return
+        }
+        let ext = url.pathExtension.lowercased()
+        if ["c", "m", "mm", "cc", "cpp", "cxx"].contains(ext) {
+            manualEntryPointIsValid = source.range(
+                of: #"(?m)^\s*(?:int|void)\s+main\s*\("#,
+                options: .regularExpression
+            ) != nil
             return
         }
         let containsAppEntry = source.range(
@@ -317,7 +344,16 @@ struct MobileAppManifestSetupView: View {
                     appName: appName,
                     bundleIdentifier: bundleIdentifier,
                     deploymentTarget: deploymentTarget,
-                    targetName: selectedTargetName
+                    targetName: selectedTargetName,
+                    additionalFrameworks: frameworksText
+                        .components(separatedBy: CharacterSet(charactersIn: ",\n"))
+                        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .filter { !$0.isEmpty },
+                    resourcePaths: resourcesText
+                        .components(separatedBy: .newlines)
+                        .flatMap { $0.components(separatedBy: ",") }
+                        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .filter { !$0.isEmpty }
                 ),
                 overwriteExisting: true
             )
