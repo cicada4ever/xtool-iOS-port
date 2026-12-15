@@ -281,10 +281,34 @@ private func manifestGeneratorChecks(in root: URL) throws {
     try require(discovery.entryPoints.first?.parseAsLibrary == true, "@main apps require library parsing")
     try require(discovery.frameworks.contains("SwiftUI"), "detect SwiftUI framework imports")
 
+    let resourcesDirectory = root.appendingPathComponent("Resources", isDirectory: true)
+    try fm.createDirectory(at: resourcesDirectory, withIntermediateDirectories: true)
+    try "resource".write(
+        to: resourcesDirectory.appendingPathComponent("Info.txt"),
+        atomically: true,
+        encoding: .utf8
+    )
+    try """
+    version: 1
+    bundleID: com.example.yamlapp
+    resources:
+    - Resources/Info.txt
+    """.write(
+        to: root.appendingPathComponent("xtool.yml"),
+        atomically: true,
+        encoding: .utf8
+    )
+
     let generatedURL = try MobileAppManifestGenerator.createIfMissing(in: root)
     try require(generatedURL?.lastPathComponent == MobileAppManifest.filename, "write a generated manifest")
     let manifest = try MobileAppManifest.load(from: root)
     try require(manifest.executableTarget == "DemoApp", "use the inferred app target")
+    try require(manifest.bundleIdentifier == "com.example.yamlapp", "reuse bundle ID from standard xtool.yml")
+    try require(
+        manifest.resources?.first?.path == "Resources/Info.txt" &&
+        manifest.resources?.first?.destination == "Info.txt",
+        "carry resource declarations from xtool.yml into the mobile manifest"
+    )
     try require(manifest.targets.count == 1 && manifest.targets[0].parseAsLibrary == true, "generate one @main executable target")
     try require(manifest.targets[0].sources.contains("Sources/DemoApp/DemoApp.swift"), "include the app entry point")
     try require(manifest.targets[0].sources.contains("Sources/DemoApp/ContentView.swift"), "include supporting app sources")
