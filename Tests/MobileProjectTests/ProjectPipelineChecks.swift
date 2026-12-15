@@ -452,6 +452,39 @@ private func manifestGeneratorChecks(in root: URL) throws {
     try require(manualManifest.targets.first?.parseAsLibrary == true, "@main app entry points use library parsing")
 
     print("PASS: smart manifest generation, root-view wrapping, entry-point validation, filtering and top-level parsing")
+    let noSourceRoot = root.appendingPathComponent("NoSourceProject", isDirectory: true)
+    try fm.createDirectory(at: noSourceRoot, withIntermediateDirectories: true)
+    let noSourceManifestURL = try MobileAppManifestGenerator.createIfMissing(
+        in: noSourceRoot,
+        appName: "No Source Project"
+    )
+    try require(
+        noSourceManifestURL?.lastPathComponent == MobileAppManifest.filename,
+        "generate a configuration even when a repository has no Swift source files"
+    )
+    let noSourceManifest = try MobileAppManifest.load(from: noSourceRoot)
+    try require(
+        noSourceManifest.targets.first?.sources.contains("XToolGenerated/XToolGeneratedApp.swift") == true,
+        "generate a placeholder app entry point for an empty source project"
+    )
+
+    let helperOnlyRoot = root.appendingPathComponent("HelperOnlyProject", isDirectory: true)
+    let helperSources = helperOnlyRoot.appendingPathComponent("Sources", isDirectory: true)
+    try fm.createDirectory(at: helperSources, withIntermediateDirectories: true)
+    try "struct Helper { let value = 1 }\\n".write(
+        to: helperSources.appendingPathComponent("Helper.swift"),
+        atomically: true,
+        encoding: .utf8
+    )
+    let helperManifestURL = try MobileAppManifestGenerator.createIfMissing(in: helperOnlyRoot)
+    try require(helperManifestURL != nil, "generate a configuration when Swift files have no app entry point or root View")
+    try require(
+        FileManager.default.fileExists(
+            atPath: helperOnlyRoot.appendingPathComponent("XToolGenerated/XToolGeneratedApp.swift").path
+        ),
+        "create a minimal generated app wrapper for helper-only Swift projects"
+    )
+
 }
 
 
