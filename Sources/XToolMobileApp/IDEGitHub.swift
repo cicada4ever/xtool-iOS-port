@@ -349,20 +349,22 @@ final class IDEGitHubClient: ObservableObject {
     func synchronize(repository input: String, branch requestedBranch: String, root: URL) async throws {
         var repository = input.trimmingCharacters(in: .whitespacesAndNewlines)
         var branchFromURL = ""
-        if let components = URLComponents(string: repository),
+        let candidateURL = repository.contains("://") ? repository : "https://" + repository
+        if let components = URLComponents(string: candidateURL),
            let host = components.host?.lowercased(),
            host == "github.com" || host == "www.github.com" {
             let pathParts = components.path.split(separator: "/").map(String.init)
             if pathParts.count >= 2 {
-                repository = pathParts[0] + "/" + pathParts[1]
+                var repositoryName = pathParts[1]
+                if repositoryName.hasSuffix(".git") {
+                    repositoryName.removeLast(4)
+                }
+                repository = pathParts[0] + "/" + repositoryName
                 if pathParts.count >= 4, pathParts[2] == "tree" {
                     branchFromURL = pathParts.dropFirst(3).joined(separator: "/")
                 }
             }
         } else {
-            if repository.hasPrefix("https://github.com/") {
-                repository = String(repository.dropFirst("https://github.com/".count))
-            }
             while repository.hasSuffix("/") { repository.removeLast() }
             if repository.hasSuffix(".git") { repository.removeLast(4) }
         }
