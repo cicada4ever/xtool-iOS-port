@@ -587,7 +587,8 @@ public enum MobileAppManifestGenerator {
             guard values?.isRegularFile == true,
                   url.path.hasPrefix(rootPrefix),
                   !sourceExtensions.contains(url.pathExtension.lowercased()),
-                  !unsupportedExtensions.contains(url.pathExtension.lowercased()) else { continue }
+                  !unsupportedExtensions.contains(url.pathExtension.lowercased()),
+                  url.lastPathComponent.lowercased() != "info.plist" else { continue }
             let relative = String(url.standardizedFileURL.path.dropFirst(rootPrefix.count))
             let components = relative.split(separator: "/").map { $0.lowercased() }
             guard components.contains(where: { resourceDirectoryNames.contains($0) }),
