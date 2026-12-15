@@ -129,6 +129,14 @@ public struct MobileAppManifest: Codable, Sendable {
             guard !files.isEmpty else {
                 throw MobileProjectBuildError.invalid("Resource path contains no files: \(resource.path)")
             }
+            let requiresHostCompilation = files.contains { file in
+                let ext = file.pathExtension.lowercased()
+                return ext == "storyboard" || ext == "xib" ||
+                    file.path.contains(".xcassets/") || ext == "xcassets"
+            }
+            guard !requiresHostCompilation else {
+                throw MobileProjectBuildError.invalid("Resource path includes an asset catalog, storyboard or XIB that must be compiled on a Mac before it can be packaged: \(resource.path)")
+            }
             guard !resource.destination.isEmpty,
                   !resource.destination.hasPrefix("/"),
                   !resource.destination.split(separator: "/").contains(".."),
