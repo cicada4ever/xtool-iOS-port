@@ -54,19 +54,18 @@ project name, then writes a build manifest automatically. Existing root-level
 xtool.yml or xtool.yaml files are detected and their bundleID and resource
 declarations are carried into the mobile manifest. The optional Project
 Configuration screen also lets you choose a YAML file from Files; the selected
-file is copied into the project as xtool.yml before saving. If no Swift app
-entry point or root SwiftUI view can be inferred, setup still writes a mobile
-manifest and a small generated starter app entry point. Replace that placeholder
-with the project's real UI before treating it as a finished app. A simple SwiftUI
-source-only project with a recognizable root view such as ContentView can
-also receive a generated @main app wrapper. When discovery is ambiguous or
-needs a manual choice, XTool opens the native project-configuration form; Save
-writes xtool-mobile.json into the project's source folder.
+file is copied into the project as xtool.yml before saving. XTool creates a
+mobile manifest only when it identifies a real @main app, main.swift entry
+point, or a SwiftUI root View selected during project setup. For a root View,
+XTool generates an @main wrapper that launches that selected view. If no
+launchable entry point can be identified, setup refuses to save a build
+manifest; it never substitutes a generic Text("App") screen.
 
 When several app entry points exist, XTool asks which app to build. Manual
-configuration accepts a real @main or main.swift entry point; an arbitrary
-utility file is not accepted as an app. The default deployment target is iOS
-16.0. Review the generated bundle identifier before distributing the app.
+configuration accepts a real @main or main.swift entry point, or a SwiftUI
+root View; an arbitrary utility file is not accepted as an app. The default
+deployment target is iOS 16.0. Review the generated bundle identifier before
+distributing the app.
 
 This is a starter build graph, not a complete Xcode project importer. It does
 not yet resolve SwiftPM dependencies, execute package plugins or macros, compile
