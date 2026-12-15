@@ -953,9 +953,12 @@ extension IPABuilderView {
     }
 
     private func validateProjectManifest(for record: SavedMobileProject) {
-        let manifestURL = record.sourceRoot.appendingPathComponent(MobileAppManifest.filename)
+        let projectRoot = record.sourceRoot
+        let projectID = record.id
+        let projectName = record.name
+        let manifestURL = projectRoot.appendingPathComponent(MobileAppManifest.filename)
         guard FileManager.default.fileExists(atPath: manifestURL.path) else {
-            prepareProjectManifest(in: record.sourceRoot, appName: record.name)
+            prepareProjectManifest(in: projectRoot, appName: projectName)
             return
         }
 
@@ -965,21 +968,21 @@ extension IPABuilderView {
                 do {
                     let data = try Data(contentsOf: manifestURL)
                     let manifest = try JSONDecoder().decode(MobileAppManifest.self, from: data)
-                    try manifest.validateProjectInputs(in: record.sourceRoot)
+                    try manifest.validateProjectInputs(in: projectRoot)
                     return nil
                 } catch {
                     return error.localizedDescription
                 }
             }.value
 
-            guard selectedProjectID == record.id else { return }
+            guard selectedProjectID == projectID else { return }
             isPreparingManifest = false
             if let validationError {
                 manifestConfigurationIsValid = false
                 manifestSetupReason = validationError
                 manifestSetupRoute = ManifestSetupRoute(
-                    root: record.sourceRoot,
-                    suggestedAppName: record.name
+                    root: projectRoot,
+                    suggestedAppName: projectName
                 )
                 appendLog("Project configuration needs attention: \(validationError)")
             } else {
