@@ -4,6 +4,7 @@ import XToolMobileCore
 
 struct MobileAppManifestSetupView: View {
     let root: URL
+    var suggestedAppName: String? = nil
     let onCreated: (URL) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -254,7 +255,7 @@ struct MobileAppManifestSetupView: View {
             }.value
 
             discovery = result.0
-            appName = result.1?.name ?? result.0.projectName
+            appName = result.1?.name ?? suggestedAppName ?? result.0.projectName
             let yamlConfiguration = (try? MobileXToolYAMLConfiguration.load(from: root)) ?? nil
             bundleIdentifier = result.1?.bundleIdentifier ??
                 yamlConfiguration?.bundleIdentifier ??
