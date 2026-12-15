@@ -104,13 +104,19 @@ public enum MobileAppManifestGenerator {
     ]
 
     private static let supportedAppleFrameworks: Set<String> = [
-        "AVFoundation", "ActivityKit", "ARKit", "AuthenticationServices",
-        "Charts", "CloudKit", "Combine", "CoreData", "CoreLocation",
-        "CoreML", "CoreMotion", "CryptoKit", "GameKit", "HealthKit",
-        "LocalAuthentication", "MapKit", "Metal", "MetalKit", "Network",
-        "Photos", "PhotosUI", "Security", "SceneKit", "SpriteKit",
-        "StoreKit", "SwiftUI", "UIKit", "UserNotifications", "Vision",
-        "WebKit", "WidgetKit", "Foundation"
+        "AVFoundation", "AVKit", "ActivityKit", "AdSupport", "ARKit",
+        "Accelerate", "AppTrackingTransparency", "AuthenticationServices",
+        "BackgroundTasks", "Charts", "CloudKit", "Combine", "Contacts",
+        "CoreAudio", "CoreBluetooth", "CoreData", "CoreFoundation",
+        "CoreGraphics", "CoreHaptics", "CoreImage", "CoreLocation", "CoreMedia",
+        "CoreML", "CoreMotion", "CoreNFC", "CoreSpotlight", "CoreTelephony",
+        "CoreText", "CoreVideo", "CryptoKit", "DeviceCheck", "EventKit",
+        "Foundation", "GameController", "GameKit", "HealthKit", "Intents",
+        "LocalAuthentication", "MapKit", "Metal", "MetalKit", "MultipeerConnectivity",
+        "NaturalLanguage", "Network", "OSLog", "PDFKit", "Photos", "PhotosUI",
+        "QuickLook", "QuartzCore", "SceneKit", "Security", "SpriteKit", "StoreKit",
+        "SwiftUI", "UIKit", "UniformTypeIdentifiers", "UserNotifications",
+        "Vision", "VisionKit", "WatchConnectivity", "WebKit", "WidgetKit"
     ]
 
     /// Creates a manifest by detecting a real app entry point or generating
