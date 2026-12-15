@@ -421,7 +421,7 @@ private func manifestGeneratorChecks(in root: URL) throws {
 
     let nativeRoot = root.appendingPathComponent("NativeApp", isDirectory: true)
     try fm.createDirectory(at: nativeRoot, withIntermediateDirectories: true)
-    try "#import <UIKit/UIKit.h>\\nint main(int argc, char *argv[]) { return UIApplicationMain(argc, argv, nil, nil); }\\n"
+    try "#import <UIKit/UIKit.h>\nint main(int argc, char *argv[]) { return UIApplicationMain(argc, argv, nil, nil); }\n"
         .write(to: nativeRoot.appendingPathComponent("main.m"), atomically: true, encoding: .utf8)
     let nativeDiscovery = try MobileAppManifestGenerator.discover(in: nativeRoot)
     try require(nativeDiscovery.sourceFiles == ["main.m"], "discover Objective-C app source files")
