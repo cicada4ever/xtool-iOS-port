@@ -318,12 +318,13 @@ public enum MobileAppManifestGenerator {
         let requestedSourcePaths = configuration.sourcePaths
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-        let sourcePaths = (requestedSourcePaths.isEmpty ? effectiveDiscovery.sourceFiles : requestedSourcePaths)
+        var sourcePaths = (requestedSourcePaths.isEmpty ? effectiveDiscovery.sourceFiles : requestedSourcePaths)
             .filter { sourcePath in
                 !effectiveDiscovery.entryPoints.contains {
                     $0.path == sourcePath && $0.path != entryPoint.path
                 }
             }
+        if !sourcePaths.contains(entryPoint.path) { sourcePaths.append(entryPoint.path) }
         var target = MobileAppManifest.Target(
             name: cleanTargetName,
             sources: sourcePaths,
