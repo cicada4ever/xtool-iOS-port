@@ -454,7 +454,7 @@ private func manifestGeneratorChecks(in root: URL) throws {
     print("PASS: smart manifest generation, root-view wrapping, entry-point validation, filtering and top-level parsing")
     let noSourceRoot = root.appendingPathComponent("NoSourceProject", isDirectory: true)
     try fm.createDirectory(at: noSourceRoot, withIntermediateDirectories: true)
-    try "version: 1\\nbundleID: com.example.nosource\\n".write(
+    try "version: 1\nbundleID: com.example.nosource\n".write(
         to: noSourceRoot.appendingPathComponent("xtool.yml"),
         atomically: true,
         encoding: .utf8
