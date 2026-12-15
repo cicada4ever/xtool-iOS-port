@@ -528,6 +528,7 @@ public enum MobileAppManifestGenerator {
         ) else { return [] }
         var hasAssetCatalog = false
         var hasStoryboardOrXIB = false
+        var hasMetalShaders = false
         var hasXcodeProject = false
         for case let url as URL in enumerator {
             let ext = url.pathExtension.lowercased()
@@ -546,6 +547,7 @@ public enum MobileAppManifestGenerator {
                 }
             }
             if ext == "storyboard" || ext == "xib" { hasStoryboardOrXIB = true }
+            if ext == "metal" { hasMetalShaders = true }
         }
         var warnings: [String] = []
         if hasXcodeProject {
@@ -553,6 +555,9 @@ public enum MobileAppManifestGenerator {
         }
         if hasAssetCatalog || hasStoryboardOrXIB {
             warnings.append("Asset catalogs, storyboards, and XIBs need host-side compilation before they can be included. XTool's on-device builder does not compile these project resources.")
+        }
+        if hasMetalShaders {
+            warnings.append("Metal shader source files are detected but are not compiled by XTool's on-device build pipeline. Compile them on a Mac and provide the resulting metallib as a resource.")
         }
         return warnings
     }
