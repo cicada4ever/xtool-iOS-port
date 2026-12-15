@@ -1,6 +1,6 @@
 import Foundation
 
-/// Discovers a conventional SwiftUI app entry point and writes XTool's declarative
+/// Discovers a Swift or native app entry point and writes XTool's declarative
 /// mobile build manifest. It never evaluates Package.swift or runs project code.
 public enum MobileAppManifestGenerator {
     public struct EntryPoint: Identifiable, Hashable, Sendable {
@@ -80,7 +80,7 @@ public enum MobileAppManifestGenerator {
                 "Add an app source target before generating the XTool configuration."
             case .noAppEntryPoint:
                 "XTool could not identify a launchable app entry point. " +
-                "Add an @main App or main.swift file, or select the SwiftUI root View during project setup. " +
+                "Add an @main App, main.swift file or native main() function, or select the SwiftUI root View during project setup. " +
                 "XTool will not generate a placeholder app."
             case .entryPointSelectionRequired(let paths):
                 "This repository contains multiple app entry points. " +
