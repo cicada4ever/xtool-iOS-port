@@ -470,6 +470,7 @@ extension IPABuilderView {
                 root: record.sourceRoot
             )
             latestSourceCheckout = IDEGitHubClient.checkout(in: record.sourceRoot)
+            validateProjectManifest(for: record)
             sourceRefreshMessage = githubClient.status
             let shortCommit = latestSourceCheckout.map { String($0.commit.prefix(8)) } ?? "unknown"
             appendLog("Source refreshed: \(repository) · \(shortCommit)")
