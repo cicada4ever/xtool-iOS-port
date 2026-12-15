@@ -44,6 +44,10 @@ struct AppIconSectionView: View {
                 onChanged: onTintedIconChanged
             )
 
+            Text("Files supports SVG logos as well as PNG, JPEG, and HEIC images.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
             Text(
                 "Dark and tinted files are embedded as alternate icon choices. " +
                 "Automatic Home Screen appearance switching requires a compiled iOS asset catalog."
