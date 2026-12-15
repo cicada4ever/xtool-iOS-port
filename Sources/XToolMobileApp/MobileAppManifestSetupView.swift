@@ -212,7 +212,7 @@ struct MobileAppManifestSetupView: View {
             let destination = root.appendingPathComponent("xtool.yml")
             try data.write(to: destination, options: .atomic)
             if let bundleIdentifier = configuration.bundleIdentifier {
-                bundleIdentifier = bundleIdentifier
+                self.bundleIdentifier = bundleIdentifier
             }
             errorMessage = "Imported \(selectedURL.lastPathComponent). Save the configuration to apply its settings."
         } catch {
