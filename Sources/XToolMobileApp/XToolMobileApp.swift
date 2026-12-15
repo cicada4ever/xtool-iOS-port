@@ -701,12 +701,39 @@ extension IPABuilderView {
             guard let url = try result.get().first else { return }
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            // Validation accepts a mobile manifest, Package.swift, or discovered
-            // Swift source files. A manifest is not required; XTool generates it
-            // after the source has been copied into the managed project library.
-            try MobileProject(root: url).validate()
-            let record = try MobileProjectLibraryStore.create(from: url, draft: draft)
-            registerProject(record)
+
+            // Files providers can vend coordinated, on-demand directories. Read
+            // the complete selected folder while its security scope is active;
+            // validating or copying it outside the coordination can see an
+            // incomplete directory and produce a project that disappears later.
+            var coordinationError: NSError?
+            var importError: Error?
+            var importedRecord: SavedMobileProject?
+            let coordinator = NSFileCoordinator(filePresenter: nil)
+            coordinator.coordinate(
+                readingItemAt: url,
+                options: .withoutChanges,
+                error: &coordinationError
+            ) { readableURL in
+                do {
+                    try MobileProject(root: readableURL).validate()
+                    importedRecord = try MobileProjectLibraryStore.create(
+                        from: readableURL,
+                        draft: draft
+                    )
+                } catch {
+                    importError = error
+                }
+            }
+
+            if let coordinationError { throw coordinationError }
+            if let importError { throw importError }
+            guard let record = importedRecord else {
+                throw MobileProjectBuildError.invalid(
+                    "The selected folder could not be read. Re-select the complete source folder and try again."
+                )
+            }
+            try registerProject(record)
             pendingProjectDraft = nil
         } catch {
             appendLog("Could not import project from Files: \(error.localizedDescription)")
@@ -720,7 +747,8 @@ extension IPABuilderView {
             return
         }
         do {
-            // Source-only projects are valid without xtool-mobile.json.
+            // GitHub downloads are staged in Documents/Projects. Validate the
+            // completed checkout before moving it into its permanent UUID folder.
             try MobileProject(root: url).validate()
             let checkout = IDEGitHubClient.checkout(in: url)
             let record = try MobileProjectLibraryStore.create(
@@ -730,21 +758,28 @@ extension IPABuilderView {
                 branch: checkout?.branch,
                 adoptManagedImport: true
             )
-            registerProject(record)
+            try registerProject(record)
             pendingProjectDraft = nil
         } catch {
             appendLog("Could not add GitHub project to the library: \(error.localizedDescription)")
         }
     }
 
-    private func registerProject(_ record: SavedMobileProject) {
-        savedProjects.removeAll { $0.id == record.id }
-        savedProjects.insert(record, at: 0)
+    private func registerProject(_ record: SavedMobileProject) throws {
+        var updatedProjects = savedProjects.filter { $0.id != record.id }
+        updatedProjects.insert(record, at: 0)
+
         do {
-            try MobileProjectLibraryStore.save(savedProjects)
+            // Persist first. Never show an imported project as successful when
+            // its index/manifest could not be written and it would vanish later.
+            try MobileProjectLibraryStore.save(updatedProjects)
         } catch {
-            appendLog("Project was imported but its library record could not be saved: \(error.localizedDescription)")
+            try? FileManager.default.removeItem(at: record.containerURL)
+            throw error
         }
+
+        savedProjects = try MobileProjectLibraryStore.load()
+        projectLibraryError = ""
         openProject(record)
     }
 
