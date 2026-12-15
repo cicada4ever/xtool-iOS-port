@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import XToolMobileCore
 
 struct MobileAppManifestSetupView: View {
@@ -16,6 +17,7 @@ struct MobileAppManifestSetupView: View {
     @State private var isScanning = true
     @State private var isSaving = false
     @State private var errorMessage = ""
+    @State private var showingXToolYAMLImporter = false
 
     private var canSave: Bool {
         guard let discovery,
@@ -50,6 +52,17 @@ struct MobileAppManifestSetupView: View {
                     "The bundle identifier is generated automatically. Replace the " +
                     "com.example placeholder with your own identifier before distributing the app."
                 )
+            }
+
+            Section("Existing XTool configuration") {
+                Button {
+                    showingXToolYAMLImporter = true
+                } label: {
+                    Label("Choose xtool.yml / .yaml", systemImage: "doc.badge.gearshape")
+                }
+                Text("If your project already has an XTool YAML file, select it here. Its bundle ID and resource paths will be applied automatically.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
 
             Section {
@@ -169,8 +182,41 @@ struct MobileAppManifestSetupView: View {
                 .disabled(!canSave)
             }
         }
+        .fileImporter(
+            isPresented: $showingXToolYAMLImporter,
+            allowedContentTypes: [
+                UTType(filenameExtension: "yml") ?? .data,
+                UTType(filenameExtension: "yaml") ?? .data
+            ],
+            allowsMultipleSelection: false
+        ) { result in
+            importXToolYAML(result)
+        }
         .task {
             await scanProject()
+        }
+    }
+
+    private func importXToolYAML(_ result: Result<[URL], Error>) {
+        do {
+            guard let selectedURL = try result.get().first else { return }
+            let hasAccess = selectedURL.startAccessingSecurityScopedResource()
+            defer {
+                if hasAccess { selectedURL.stopAccessingSecurityScopedResource() }
+            }
+            let data = try Data(contentsOf: selectedURL)
+            guard let contents = String(data: data, encoding: .utf8) else {
+                throw MobileProjectBuildError.invalid("The selected YAML file is not valid UTF-8 text.")
+            }
+            let configuration = try MobileXToolYAMLConfiguration.parse(contents)
+            let destination = root.appendingPathComponent("xtool.yml")
+            try data.write(to: destination, options: .atomic)
+            if let bundleIdentifier = configuration.bundleIdentifier {
+                bundleIdentifier = bundleIdentifier
+            }
+            errorMessage = "Imported \(selectedURL.lastPathComponent). Save the configuration to apply its settings."
+        } catch {
+            errorMessage = "Could not use the selected XTool YAML file: \(error.localizedDescription)"
         }
     }
 
