@@ -520,9 +520,17 @@ public enum MobileAppManifestGenerator {
         for case let url as URL in enumerator {
             let ext = url.pathExtension.lowercased()
             let name = url.lastPathComponent.lowercased()
-            if ext == "xcassets" { hasAssetCatalog = true; enumerator.skipDescendants() }
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey])
+            if values?.isDirectory == true {
+                if ignoredDirectoryNames.contains(name) { enumerator.skipDescendants(); continue }
+                if ext == "xcassets" { hasAssetCatalog = true; enumerator.skipDescendants(); continue }
+                if ext == "xcodeproj" || ext == "xcworkspace" {
+                    hasXcodeProject = true
+                    enumerator.skipDescendants()
+                    continue
+                }
+            }
             if ext == "storyboard" || ext == "xib" { hasStoryboardOrXIB = true }
-            if ext == "xcodeproj" || ext == "xcworkspace" { hasXcodeProject = true; enumerator.skipDescendants() }
         }
         var warnings: [String] = []
         if hasXcodeProject {
