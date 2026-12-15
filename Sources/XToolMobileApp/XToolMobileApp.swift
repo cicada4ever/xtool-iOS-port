@@ -80,9 +80,17 @@ private struct IPABuilderView: View {
 
     private var hasBuildManifest: Bool {
         guard let selectedProject else { return false }
-        return FileManager.default.fileExists(
-            atPath: selectedProject.root.appendingPathComponent(MobileAppManifest.filename).path
-        )
+        let manifestURL = selectedProject.root.appendingPathComponent(MobileAppManifest.filename)
+        guard let data = try? Data(contentsOf: manifestURL),
+              let manifest = try? JSONDecoder().decode(MobileAppManifest.self, from: data) else {
+            return false
+        }
+        do {
+            try manifest.validateProjectInputs(in: selectedProject.root)
+            return true
+        } catch {
+            return false
+        }
     }
 
     private var buildEnvironmentReady: Bool {
@@ -217,7 +225,7 @@ extension IPABuilderView {
         }
         .sheet(item: $manifestSetupRoute) { route in
             NavigationStack {
-                MobileAppManifestSetupView(root: route.root) { manifestURL in
+                MobileAppManifestSetupView(root: route.root, suggestedAppName: route.suggestedAppName) { manifestURL in
                     if let data = try? Data(contentsOf: manifestURL),
                        let manifest = try? JSONDecoder().decode(MobileAppManifest.self, from: data) {
                         appName = manifest.name
@@ -956,57 +964,23 @@ extension IPABuilderView {
     }
 
     private func prepareProjectManifest(in root: URL, appName projectName: String? = nil) {
-        isPreparingManifest = true
-        manifestSetupReason = ""
-
-        Task {
-            do {
-                let generatedURL = try await Task.detached(priority: .utility) {
-                    try MobileAppManifestGenerator.createIfMissing(in: root, appName: projectName)
-                }.value
-
-                if let generatedURL {
-                    let yamlConfiguration = try MobileXToolYAMLConfiguration.load(from: root)
-                    let generatedAppURL = root.appendingPathComponent(
-                        "XToolGenerated/XToolGeneratedApp.swift"
-                    )
-                    let usesPlaceholderApp = (try? String(contentsOf: generatedAppURL, encoding: .utf8))?
-                        .contains("Text(\"App\")") == true
-                    manifestSetupReason = usesPlaceholderApp
-                        ? "Generated the configuration and a starter app entry point because no app entry point or root SwiftUI view was detected. Replace the generated placeholder with your app UI."
-                        : "Generated the project configuration automatically."
-                    if yamlConfiguration?.bundleIdentifier == nil {
-                        manifestSetupReason +=
-                            " The bundle identifier is a suggested com.example value; replace it before distribution."
-                    }
-                    if FileManager.default.fileExists(
-                        atPath: root.appendingPathComponent("Package.swift").path
-                    ) {
-                        manifestSetupReason +=
-                            " Package.swift was detected; external SwiftPM dependencies still need host preparation."
-                    }
-                    appendLog("Generated \(generatedURL.lastPathComponent) automatically.")
-                    if appName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                       let data = try? Data(contentsOf: generatedURL),
-                       let manifest = try? JSONDecoder().decode(MobileAppManifest.self, from: data) {
-                        appName = manifest.name
-                    }
-                } else {
-                    manifestSetupReason = ""
-                    appendLog("The project already has an XTool mobile configuration.")
-                }
-            } catch {
-                manifestSetupReason = error.localizedDescription
-                appendLog("Automatic project configuration could not be completed: \(error.localizedDescription)")
-                // Keep the project open. Manual configuration remains available
-                // from the optional Project Configuration button.
-            }
-            isPreparingManifest = false
-        }
+        // A missing mobile manifest always opens the same guided editor used for
+        // manual edits. The scanner pre-populates detected project metadata and
+        // the user explicitly saves the generated configuration.
+        isPreparingManifest = false
+        manifestSetupReason = "No xtool-mobile.json was found. Review the detected settings and save the XTool build configuration."
+        manifestSetupRoute = ManifestSetupRoute(
+            root: root,
+            suggestedAppName: projectName ?? selectedProjectRecord?.name
+        )
+        appendLog("Project has no XTool mobile manifest; opening configuration setup.")
     }
 
     private func presentManifestSetup(for root: URL) {
-        manifestSetupRoute = ManifestSetupRoute(root: root)
+        manifestSetupRoute = ManifestSetupRoute(
+            root: root,
+            suggestedAppName: selectedProjectRecord?.name
+        )
     }
 
     private var selectedBuildIconAssets: MobileAppIconAssets? {
