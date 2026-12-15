@@ -18,6 +18,12 @@ enum WorkspaceTab: Hashable {
 struct ManifestSetupRoute: Identifiable {
     let id = UUID()
     let root: URL
+    let suggestedAppName: String?
+
+    init(root: URL, suggestedAppName: String? = nil) {
+        self.root = root
+        self.suggestedAppName = suggestedAppName
+    }
 }
 
 struct ProjectRequiredWorkspaceView: View {
