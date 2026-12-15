@@ -342,7 +342,8 @@ private func manifestGeneratorChecks(in root: URL) throws {
         encoding: .utf8
     )
 
-    try require(discovery.resourcePaths.contains("Resources/Info.txt"), "discover files in conventional resource folders")
+    let resourceDiscovery = try MobileAppManifestGenerator.discover(in: root)
+    try require(resourceDiscovery.resourcePaths.contains("Resources/Info.txt"), "discover files in conventional resource folders")
     let generatedURL = try MobileAppManifestGenerator.createIfMissing(in: root)
     try require(generatedURL?.lastPathComponent == MobileAppManifest.filename, "write a generated manifest")
     let manifest = try MobileAppManifest.load(from: root)
