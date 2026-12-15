@@ -552,7 +552,7 @@ private func manifestGeneratorChecks(in root: URL) throws {
             overwriteExisting: true
         )
         throw NSError(domain: "TEST FAILED: missing resource path was accepted", code: 1)
-    } catch MobileProjectBuildError.invalid {
+    } catch MobileProjectBuildError.invalid(_) {
         // A configuration must not be saved when one of its declared inputs is missing.
     }
 
