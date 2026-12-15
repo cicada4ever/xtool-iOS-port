@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 import UIKit
 import XToolMobileCore
 
@@ -147,7 +148,7 @@ private struct AppIconSlotView: View {
         .padding(.vertical, 5)
         .fileImporter(
             isPresented: $showingFileImporter,
-            allowedContentTypes: [.image],
+            allowedContentTypes: [.image, UTType(filenameExtension: "svg") ?? .data],
             allowsMultipleSelection: false
         ) { result in
             importFile(result)
@@ -169,7 +170,7 @@ private struct AppIconSlotView: View {
                     guard let data = try await item.loadTransferable(type: Data.self) else {
                         throw AppIconSelectionError.unsupportedImage
                     }
-                    try prepare(data)
+                    try await prepare(data)
                 } catch {
                     errorMessage = error.localizedDescription
                 }
@@ -193,15 +194,24 @@ private struct AppIconSlotView: View {
             guard (values.fileSize ?? 0) <= 25 * 1024 * 1024 else {
                 throw AppIconSelectionError.imageTooLarge
             }
-            try prepare(Data(contentsOf: url, options: .mappedIfSafe))
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            Task {
+                isPreparing = true
+                defer { isPreparing = false }
+                do {
+                    try await prepare(data)
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
-    private func prepare(_ data: Data) throws {
+    private func prepare(_ data: Data) async throws {
         guard !isBuildingProject else { return }
-        let prepared = try AppIconSelection.prepare(data: data, in: directory, prefix: prefix)
+        let prepared = try await AppIconSelection.prepare(data: data, in: directory, prefix: prefix)
         preview = prepared.preview
         assets = prepared.assets
         errorMessage = ""
