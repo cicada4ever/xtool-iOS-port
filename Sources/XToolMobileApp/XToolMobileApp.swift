@@ -968,7 +968,10 @@ extension IPABuilderView {
         // manual edits. The scanner pre-populates detected project metadata and
         // the user explicitly saves the generated configuration.
         isPreparingManifest = false
-        manifestSetupReason = "No xtool-mobile.json was found. Review the detected settings and save the XTool build configuration."
+        let manifestURL = root.appendingPathComponent(MobileAppManifest.filename)
+        manifestSetupReason = FileManager.default.fileExists(atPath: manifestURL.path)
+            ? "The existing xtool-mobile.json did not pass validation. Review its source, framework, resource and app identity settings, then save the corrected configuration."
+            : "No xtool-mobile.json was found. Review the detected settings and save the XTool build configuration."
         manifestSetupRoute = ManifestSetupRoute(
             root: root,
             suggestedAppName: projectName ?? selectedProjectRecord?.name
