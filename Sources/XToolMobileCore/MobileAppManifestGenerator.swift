@@ -123,7 +123,7 @@ public enum MobileAppManifestGenerator {
             selectedPath = sourcePath
             targetName = "XToolGeneratedApp"
         } else {
-            selectedPath = discovery.swiftSources.first ?? ""
+            selectedPath = ""
             targetName = "XToolGeneratedApp"
         }
 
@@ -354,10 +354,13 @@ public enum MobileAppManifestGenerator {
             )
         }
 
+        guard let rootView = rootViewName(in: source) else {
+            throw GenerationError.noAppEntryPoint
+        }
         return try generatedFallbackEntryPoint(
             in: root,
             discovery: discovery,
-            rootView: rootViewName(in: source)
+            rootView: rootView
         )
     }
 
