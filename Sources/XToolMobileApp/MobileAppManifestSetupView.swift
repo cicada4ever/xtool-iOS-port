@@ -20,15 +20,16 @@ struct MobileAppManifestSetupView: View {
     @State private var showingXToolYAMLImporter = false
 
     private var canSave: Bool {
-        guard discovery != nil,
+        guard let discovery,
               !appName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !deploymentTarget.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return false
         }
-        // Entry-point discovery is best-effort. The generator can create a
-        // wrapper when the repository has no conventional @main or root View.
-        return !isScanning && !isSaving
+        let hasLaunchableEntryPoint =
+            discovery.entryPoints.contains(where: { $0.path == entryPointPath }) ||
+            manualEntryPointIsValid
+        return hasLaunchableEntryPoint && !isScanning && !isSaving
     }
 
     var body: some View {
@@ -105,8 +106,8 @@ struct MobileAppManifestSetupView: View {
                             validateManualEntryPoint(selectedPath, discovery: discovery)
                         }
                         Text(
-                            "No @main app was detected. Choose a Swift file containing the root View, " +
-                            "or save to generate a starter app entry point automatically."
+                            "No @main app was detected. Choose the Swift file that defines your real root View. " +
+                            "XTool will create an app entry point that launches that view."
                         )
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -287,7 +288,7 @@ struct MobileAppManifestSetupView: View {
             options: .regularExpression
         ) != nil
         let containsRootView = source.range(
-            of: #"(?:struct|class)[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*:[^\n{]*\bView\b"#,
+            of: #"(?:struct|class)[ \t]+[A-Za-z_][A-Za-z0-9_]*(?:<[A-Za-z0-9_, :]+>)?[ \t]*:[^\n{]*\bView\b"#,
             options: .regularExpression
         ) != nil
         manualEntryPointIsValid = containsAppEntry || containsRootView
@@ -295,17 +296,17 @@ struct MobileAppManifestSetupView: View {
 
     private func saveManifest() {
         guard let discovery else { return }
+        let hasDetectedEntryPoint = discovery.entryPoints.contains(where: { $0.path == entryPointPath })
+        guard hasDetectedEntryPoint || manualEntryPointIsValid else {
+            errorMessage = "Choose a Swift file containing the app entry point or the real root SwiftUI View. XTool will not create a placeholder app."
+            return
+        }
+
         isSaving = true
         errorMessage = ""
 
         do {
-            let selectedEntryPoint: String
-            if discovery.entryPoints.contains(where: { $0.path == entryPointPath }) ||
-                manualEntryPointIsValid {
-                selectedEntryPoint = entryPointPath
-            } else {
-                selectedEntryPoint = ""
-            }
+            let selectedEntryPoint = entryPointPath
             let selectedTargetName = targetName.trimmingCharacters(in: .whitespacesAndNewlines)
                 .isEmpty ? "XToolGeneratedApp" : targetName
             let url = try MobileAppManifestGenerator.create(
