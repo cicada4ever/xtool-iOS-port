@@ -543,7 +543,7 @@ public enum MobileAppManifestGenerator {
     }
 
     private static func importedNativeFrameworks(in source: String) -> Set<String> {
-        let pattern = #"(?m)^\s*#import\s+[<"]([^/>"]+)(?:/[^>"]*)?[>"]"#
+        let pattern = #"(?m)^\s*#(?:import|include)\s+[<"]([^/>"]+)(?:/[^>"]*)?[>"]"#
         let names = allCaptures(pattern, in: source).map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
         return Set(names.filter { supportedAppleFrameworks.contains($0) })
     }
