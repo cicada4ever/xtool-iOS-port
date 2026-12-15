@@ -20,15 +20,14 @@ struct MobileAppManifestSetupView: View {
     @State private var showingXToolYAMLImporter = false
 
     private var canSave: Bool {
-        guard let discovery,
-              discovery.swiftSources.contains(entryPointPath),
-              (discovery.entryPoints.contains(where: { $0.path == entryPointPath }) || manualEntryPointIsValid),
+        guard discovery != nil,
               !appName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !targetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !deploymentTarget.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return false
         }
+        // Entry-point discovery is best-effort. The generator can create a
+        // wrapper when the repository has no conventional @main or root View.
         return !isScanning && !isSaving
     }
 
@@ -300,15 +299,20 @@ struct MobileAppManifestSetupView: View {
         errorMessage = ""
 
         do {
+            let selectedEntryPoint = discovery.swiftSources.contains(entryPointPath)
+                ? entryPointPath
+                : (discovery.entryPoints.first?.path ?? discovery.swiftSources.first ?? "")
+            let selectedTargetName = targetName.trimmingCharacters(in: .whitespacesAndNewlines)
+                .isEmpty ? "XToolGeneratedApp" : targetName
             let url = try MobileAppManifestGenerator.create(
                 in: root,
                 discovery: discovery,
                 configuration: MobileAppManifestGenerator.Configuration(
-                    entryPointPath: entryPointPath,
+                    entryPointPath: selectedEntryPoint,
                     appName: appName,
                     bundleIdentifier: bundleIdentifier,
                     deploymentTarget: deploymentTarget,
-                    targetName: targetName
+                    targetName: selectedTargetName
                 ),
                 overwriteExisting: true
             )
