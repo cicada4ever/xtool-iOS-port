@@ -225,9 +225,9 @@ public enum MobileProjectBuilder {
                 let sources = try target.sources
                     .flatMap { try MobileProjectPaths.files($0, root: project.root) }
                     .filter { seen.insert($0).inserted }
-                let swiftSources = sources.filter { $0.pathExtension == "swift" }
+                let swiftSources = sources.filter { $0.pathExtension.lowercased() == "swift" }
                 let nativeSources = sources.filter {
-                    ["c", "m", "mm", "cpp", "cc", "cxx"].contains($0.pathExtension)
+                    ["c", "m", "mm", "cpp", "cc", "cxx"].contains($0.pathExtension.lowercased())
                 }
                 guard !swiftSources.isEmpty || !nativeSources.isEmpty || target.moduleMap != nil else {
                     throw MobileProjectBuildError.invalid("Target \(target.name) has no compilable sources")
@@ -240,7 +240,7 @@ public enum MobileProjectBuilder {
                         throw MobileProjectBuildError.invalid("Clang frontend is unavailable")
                     }
                     let object = targetWork.appendingPathComponent("native-\(index).o")
-                    let ext = source.pathExtension
+                    let ext = source.pathExtension.lowercased()
                     let language = [
                         "m": "objective-c",
                         "mm": "objective-c++",
@@ -337,7 +337,7 @@ public enum MobileProjectBuilder {
                     ]
 
                     // Let ClangImporter place libc++ ahead of its builtin wrapper headers.
-                    let hasMainFile = swiftSources.contains { $0.lastPathComponent == "main.swift" }
+                    let hasMainFile = swiftSources.contains { $0.lastPathComponent.lowercased() == "main.swift" }
                     if target.parseAsLibrary ?? (target.name != manifest.executableTarget || !hasMainFile) {
                         args += ["-parse-as-library"]
                     }
