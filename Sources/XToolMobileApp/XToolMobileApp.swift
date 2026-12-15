@@ -46,6 +46,7 @@ private struct IPABuilderView: View {
     @State private var showingGitHubImporter = false
     @State private var manifestSetupRoute: ManifestSetupRoute?
     @State private var isPreparingManifest = false
+    @State private var manifestConfigurationIsValid = false
     @State private var manifestSetupReason = ""
     @State private var showingPreviousBuild = false
     @State private var isBuildingProject = false
@@ -79,18 +80,7 @@ private struct IPABuilderView: View {
     }
 
     private var hasBuildManifest: Bool {
-        guard let selectedProject else { return false }
-        let manifestURL = selectedProject.root.appendingPathComponent(MobileAppManifest.filename)
-        guard let data = try? Data(contentsOf: manifestURL),
-              let manifest = try? JSONDecoder().decode(MobileAppManifest.self, from: data) else {
-            return false
-        }
-        do {
-            try manifest.validateProjectInputs(in: selectedProject.root)
-            return true
-        } catch {
-            return false
-        }
+        manifestConfigurationIsValid
     }
 
     private var buildEnvironmentReady: Bool {
@@ -231,6 +221,7 @@ extension IPABuilderView {
                         appName = manifest.name
                     }
                     manifestSetupReason = ""
+                    manifestConfigurationIsValid = true
                     appendLog("Saved project configuration: \(manifestURL.lastPathComponent)")
                     manifestSetupRoute = nil
                 }
@@ -877,11 +868,8 @@ extension IPABuilderView {
             appendLog("Could not update project usage: \(error.localizedDescription)")
         }
 
-        if hasBuildManifest {
-            appendLog("XTool project configuration found.")
-        } else {
-            prepareProjectManifest(in: record.sourceRoot, appName: record.name)
-        }
+        manifestConfigurationIsValid = false
+        validateProjectManifest(for: record)
         recoverPreviousBuildLog()
     }
 
@@ -963,15 +951,51 @@ extension IPABuilderView {
         showingGitHubAccount = true
     }
 
+    private func validateProjectManifest(for record: SavedMobileProject) {
+        let manifestURL = record.sourceRoot.appendingPathComponent(MobileAppManifest.filename)
+        guard FileManager.default.fileExists(atPath: manifestURL.path) else {
+            prepareProjectManifest(in: record.sourceRoot, appName: record.name)
+            return
+        }
+
+        isPreparingManifest = true
+        Task {
+            let validationError = await Task.detached(priority: .utility) { () -> String? in
+                do {
+                    let data = try Data(contentsOf: manifestURL)
+                    let manifest = try JSONDecoder().decode(MobileAppManifest.self, from: data)
+                    try manifest.validateProjectInputs(in: record.sourceRoot)
+                    return nil
+                } catch {
+                    return error.localizedDescription
+                }
+            }.value
+
+            guard selectedProjectID == record.id else { return }
+            isPreparingManifest = false
+            if let validationError {
+                manifestConfigurationIsValid = false
+                manifestSetupReason = validationError
+                manifestSetupRoute = ManifestSetupRoute(
+                    root: record.sourceRoot,
+                    suggestedAppName: record.name
+                )
+                appendLog("Project configuration needs attention: \(validationError)")
+            } else {
+                manifestConfigurationIsValid = true
+                manifestSetupReason = ""
+                appendLog("XTool project configuration validated.")
+            }
+        }
+    }
+
     private func prepareProjectManifest(in root: URL, appName projectName: String? = nil) {
         // A missing mobile manifest always opens the same guided editor used for
         // manual edits. The scanner pre-populates detected project metadata and
         // the user explicitly saves the generated configuration.
         isPreparingManifest = false
-        let manifestURL = root.appendingPathComponent(MobileAppManifest.filename)
-        manifestSetupReason = FileManager.default.fileExists(atPath: manifestURL.path)
-            ? "The existing xtool-mobile.json did not pass validation. Review its source, framework, resource and app identity settings, then save the corrected configuration."
-            : "No xtool-mobile.json was found. Review the detected settings and save the XTool build configuration."
+        manifestConfigurationIsValid = false
+        manifestSetupReason = "No xtool-mobile.json was found. Review the detected settings and save the XTool build configuration."
         manifestSetupRoute = ManifestSetupRoute(
             root: root,
             suggestedAppName: projectName ?? selectedProjectRecord?.name
