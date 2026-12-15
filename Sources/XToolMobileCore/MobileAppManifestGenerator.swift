@@ -30,6 +30,9 @@ public enum MobileAppManifestGenerator {
         public let targetName: String
         public let additionalFrameworks: [String]
         public let resourcePaths: [String]
+        public let sourcePaths: [String]
+        public let headerSearchPaths: [String]
+        public let infoPlistPath: String?
 
         public init(
             entryPointPath: String,
@@ -38,7 +41,10 @@ public enum MobileAppManifestGenerator {
             deploymentTarget: String,
             targetName: String,
             additionalFrameworks: [String] = [],
-            resourcePaths: [String] = []
+            resourcePaths: [String] = [],
+            sourcePaths: [String] = [],
+            headerSearchPaths: [String] = [],
+            infoPlistPath: String? = nil
         ) {
             self.entryPointPath = entryPointPath
             self.appName = appName
@@ -47,6 +53,9 @@ public enum MobileAppManifestGenerator {
             self.targetName = targetName
             self.additionalFrameworks = additionalFrameworks
             self.resourcePaths = resourcePaths
+            self.sourcePaths = sourcePaths
+            self.headerSearchPaths = headerSearchPaths
+            self.infoPlistPath = infoPlistPath
         }
     }
 
@@ -179,7 +188,7 @@ public enum MobileAppManifestGenerator {
         var swiftSources: [String] = []
         var sourceFiles: [String] = []
         var entryPoints: [EntryPoint] = []
-        var importedFrameworks = Set<String>(["Foundation", "SwiftUI", "UIKit"])
+        var importedFrameworks = Set<String>()
         let packageManifestURL = standardizedRoot.appendingPathComponent("Package.swift")
         let hasSwiftPackageManifest = fileManager.fileExists(atPath: packageManifestURL.path)
         let rootPrefix = standardizedRoot.path.hasSuffix("/") ? standardizedRoot.path : standardizedRoot.path + "/"
@@ -252,6 +261,7 @@ public enum MobileAppManifestGenerator {
 
         swiftSources.sort()
         sourceFiles.sort()
+        if !swiftSources.isEmpty { importedFrameworks.insert("Foundation") }
         let resourcePaths = discoverResources(in: standardizedRoot, fileManager: fileManager)
         entryPoints.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
 
@@ -305,22 +315,26 @@ public enum MobileAppManifestGenerator {
         try MobileAppManifest.validateBundleIdentifier(cleanBundleIdentifier)
         try validateDeploymentTarget(cleanDeploymentTarget)
 
-        let sourcePaths = effectiveDiscovery.sourceFiles.filter { sourcePath in
-            !effectiveDiscovery.entryPoints.contains {
-                $0.path == sourcePath && $0.path != entryPoint.path
+        let requestedSourcePaths = configuration.sourcePaths
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let sourcePaths = (requestedSourcePaths.isEmpty ? effectiveDiscovery.sourceFiles : requestedSourcePaths)
+            .filter { sourcePath in
+                !effectiveDiscovery.entryPoints.contains {
+                    $0.path == sourcePath && $0.path != entryPoint.path
+                }
             }
-        }
         var target = MobileAppManifest.Target(
             name: cleanTargetName,
             sources: sourcePaths,
             parseAsLibrary: entryPoint.parseAsLibrary
         )
         target.dependencies = []
-        target.headerSearchPaths = Array(Set(sourcePaths
+        let detectedHeaderPaths = sourcePaths
             .filter { ["c", "m", "mm", "cc", "cpp", "cxx"].contains(URL(fileURLWithPath: $0).pathExtension.lowercased()) }
-            .map { URL(fileURLWithPath: $0).deletingLastPathComponent().path }
-            .filter { !$0.isEmpty }
-        )).sorted()
+            .map { ($0 as NSString).deletingLastPathComponent }
+            .filter { !$0.isEmpty && $0 != "." }
+        target.headerSearchPaths = Array(Set(detectedHeaderPaths + configuration.headerSearchPaths)).sorted()
 
         var manifest = MobileAppManifest(
             name: cleanAppName.isEmpty ? effectiveDiscovery.projectName : cleanAppName,
@@ -333,7 +347,10 @@ public enum MobileAppManifestGenerator {
         let userFrameworks = configuration.additionalFrameworks
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+        for framework in userFrameworks { try MobileAppManifest.validateName(framework) }
         manifest.frameworks = Array(detectedFrameworks.union(userFrameworks)).sorted()
+        let infoPlistPath = configuration.infoPlistPath?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        manifest.infoPlist = infoPlistPath.isEmpty ? nil : infoPlistPath
         let configuredResources = configuration.resourcePaths
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
@@ -504,7 +521,11 @@ public enum MobileAppManifestGenerator {
         for case let url as URL in enumerator {
             let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey])
             if values?.isDirectory == true {
-                if ignored.contains(url.lastPathComponent.lowercased()) { enumerator.skipDescendants() }
+                let directoryName = url.lastPathComponent.lowercased()
+                if ignored.contains(directoryName) || directoryName.hasSuffix(".xcassets") ||
+                    directoryName.hasSuffix(".appiconset") || directoryName.hasSuffix(".storyboardc") {
+                    enumerator.skipDescendants()
+                }
                 continue
             }
             guard values?.isRegularFile == true,
