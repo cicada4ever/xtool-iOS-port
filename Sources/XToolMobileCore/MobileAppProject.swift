@@ -93,9 +93,42 @@ public struct MobileAppManifest: Codable, Sendable {
             }
         }
         // Validate user-controlled URLs/checksums before any network access.
-        _ = try manifest.allOrderedTargets()
+        try manifest.validateProjectInputs(in: root)
         try manifest.applyBinaryFrameworks(projectRoot: root)
         return manifest
+    }
+
+    /// Checks that every declared source, header, module map and resource exists
+    /// inside the selected project before the build is started.
+    public func validateProjectInputs(in root: URL) throws {
+        let ordered = try allOrderedTargets()
+        for target in ordered {
+            for path in target.sources {
+                let files = try MobileProjectPaths.files(path, root: root)
+                guard !files.isEmpty else {
+                    throw MobileProjectBuildError.invalid("Target \\(target.name) has an empty source path: \\(path)")
+                }
+            }
+            for path in target.headerSearchPaths ?? [] {
+                let url = try MobileProjectPaths.input(path, root: root)
+                let values = try url.resourceValues(forKeys: [.isDirectoryKey])
+                guard values.isDirectory == true else {
+                    throw MobileProjectBuildError.invalid("Header search path is not a directory: \\(path)")
+                }
+            }
+            if let moduleMap = target.moduleMap { _ = try MobileProjectPaths.input(moduleMap, root: root) }
+        }
+        for resource in resources ?? [] {
+            _ = try MobileProjectPaths.files(resource.path, root: root)
+            guard !resource.destination.isEmpty,
+                  !resource.destination.hasPrefix("/"),
+                  !resource.destination.split(separator: "/").contains(".."),
+                  !resource.destination.contains("\\\\") else {
+                throw MobileProjectBuildError.invalid("Invalid app resource destination: \\(resource.destination)")
+            }
+        }
+        if let infoPlist { _ = try MobileProjectPaths.input(infoPlist, root: root) }
+        for framework in frameworks ?? [] { try Self.validateName(framework) }
     }
 
     private mutating func applyBinaryFrameworks(projectRoot: URL) throws {
