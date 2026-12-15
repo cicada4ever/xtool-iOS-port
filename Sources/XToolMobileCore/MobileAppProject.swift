@@ -104,7 +104,7 @@ public struct MobileAppManifest: Codable, Sendable {
         let ordered = try allOrderedTargets()
         for target in ordered {
             guard !target.sources.isEmpty || target.moduleMap != nil else {
-                throw MobileProjectBuildError.invalid("Target \\(target.name) has no source paths")
+                throw MobileProjectBuildError.invalid("Target \(target.name) has no source paths")
             }
             for path in target.sources {
                 let files = try MobileProjectPaths.files(path, root: root)
