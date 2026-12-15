@@ -215,6 +215,7 @@ private final class SVGImageRenderer: NSObject, WKNavigationDelegate {
         let forbiddenPatterns = [
             #"<\s*script\b"#,
             #"<\s*foreignObject\b"#,
+            #"@import\b"#,
             #"(?:href|xlink:href)\s*=\s*["']\s*(?!#|data:image/)[^"']+["']"#,
             #"url\(\s*["']?\s*(?!#|data:image/)[^)]+\)"#
         ]
