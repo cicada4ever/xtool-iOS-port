@@ -23,6 +23,7 @@ private struct XToolRootView: View {
 private struct IPABuilderView: View {
     @State private var selectedTab: WorkspaceTab = .project
     @State private var savedProjects: [SavedMobileProject] = []
+    @State private var projectLibraryError = ""
     @State private var selectedProjectID: UUID?
     @State private var pendingProjectDraft: ProjectCreationDraft?
     @State private var showingProjectCreation = false
@@ -126,6 +127,8 @@ extension IPABuilderView {
                 project: {
                     ProjectLibraryHomeView(
                         projects: savedProjects,
+                        errorMessage: projectLibraryError,
+                        onRetry: loadProjects,
                         onCreate: { showingProjectCreation = true },
                         onOpen: openProject,
                         onDelete: deleteProject
@@ -182,7 +185,11 @@ extension IPABuilderView {
         }
         .sheet(isPresented: $showingSettings, onDismiss: presentGitHubAccountIfNeeded) {
             NavigationStack {
-                WorkspaceSettingsView(projects: savedProjects) {
+                WorkspaceSettingsView(
+                    projects: savedProjects,
+                    isBusy: isBuildingProject || isPreparingBundledRuntime || isPreparingManifest || githubClient.busy,
+                    onDeleteAllData: resetAfterDeletingAllLocalData
+                ) {
                     openAccountAfterSettings = true
                     showingSettings = false
                 }
@@ -638,12 +645,30 @@ extension IPABuilderView {
     private func loadProjects() {
         do {
             savedProjects = try MobileProjectLibraryStore.load()
+            projectLibraryError = ""
             // The launch screen is the library. A project is activated only when the
             // user opens it, and version/unsaved editor values start clean each launch.
             selectedProjectID = nil
         } catch {
+            projectLibraryError = error.localizedDescription
             appendLog("Could not load project library: \(error.localizedDescription)")
         }
+    }
+
+    private func resetAfterDeletingAllLocalData() throws {
+        try githubClient.clearSavedCredentials()
+        if let bundleIdentifier = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: bundleIdentifier)
+        }
+        savedProjects = []
+        selectedProjectID = nil
+        pendingProjectDraft = nil
+        projectLibraryError = ""
+        toolchain = nil
+        attemptedRuntimeDiscovery = false
+        runtimeStatus = "The SDK/runtime was deleted. It will be prepared again before the next build."
+        selectedTab = .project
+        resetTransientAppearance()
     }
 
     private func resetTransientAppearance() {
@@ -673,7 +698,8 @@ extension IPABuilderView {
             guard let url = try result.get().first else { return }
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            try MobileProject(root: url).validate()
+            // The XTool manifest is generated after the project is saved. Requiring
+            // it here prevented ordinary Swift app folders from being imported.
             let record = try MobileProjectLibraryStore.create(from: url, draft: draft)
             registerProject(record)
             pendingProjectDraft = nil
@@ -843,6 +869,7 @@ extension IPABuilderView {
             } catch {
                 manifestSetupReason = error.localizedDescription
                 appendLog("Automatic project configuration needs input: \(error.localizedDescription)")
+                presentManifestSetup(for: root)
             }
             isPreparingManifest = false
         }

@@ -3,15 +3,21 @@ import UIKit
 
 struct WorkspaceSettingsView: View {
     let projects: [SavedMobileProject]
+    let isBusy: Bool
+    let onDeleteAllData: () throws -> Void
     @Environment(\.dismiss) private var dismiss
     let onOpenGitHubAccount: () -> Void
 
     @AppStorage("xtool.interface.appearance") private var appearance = "system"
     @AppStorage("xtool.project.layout") private var projectLayout = "grid"
     @State private var storageBytes: Int64 = 0
+    @State private var isMeasuringStorage = true
+    @State private var isPerformingStorageAction = false
     @State private var showingCacheCleared = false
     @State private var showingBuildCleanupConfirmation = false
+    @State private var showingAllDataCleanupConfirmation = false
     @State private var showingBuildsCleared = false
+    @State private var showingAllDataDeleted = false
     @State private var storageError = ""
 
     var body: some View {
@@ -39,43 +45,63 @@ struct WorkspaceSettingsView: View {
             }
 
             Section("Storage") {
-                LabeledContent("Project data and builds") {
-                    Text(ByteCountFormatter.string(fromByteCount: storageBytes, countStyle: .file))
-                        .foregroundStyle(.secondary)
+                LabeledContent("App data on this device") {
+                    if isMeasuringStorage {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Text(ByteCountFormatter.string(fromByteCount: storageBytes, countStyle: .file))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
                 }
+
                 Button {
                     clearCaches()
                 } label: {
-                    Label("Clear compiler caches", systemImage: "trash")
+                    Label("Clear compiler caches", systemImage: "trash").frame(minHeight: 44)
                 }
-                .frame(minHeight: 44)
+                .disabled(isBusy || isPerformingStorageAction || isMeasuringStorage)
+
                 Button(role: .destructive) {
                     showingBuildCleanupConfirmation = true
                 } label: {
-                    Label("Delete all saved builds", systemImage: "trash.slash")
+                    Label("Delete all saved builds", systemImage: "trash.slash").frame(minHeight: 44)
                 }
-                .frame(minHeight: 44)
+                .disabled(isBusy || isPerformingStorageAction || isMeasuringStorage)
+
                 Text(
-                    "Compiler cache cleanup keeps your source and build history. " +
-                    "Deleting saved builds removes build folders, logs, notes and exported IPA files; " +
-                    "project source is retained."
+                    "The total includes project documents, app support files such as the downloaded SDK/runtime, " +
+                    "caches, preferences and temporary files. Clearing compiler caches keeps your source, saved builds " +
+                    "and SDK/runtime. Deleting saved builds removes build folders, logs, notes and exported IPA files."
                 )
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                Button(role: .destructive) {
+                    showingAllDataCleanupConfirmation = true
+                } label: {
+                    Label("Delete all documents & data", systemImage: "trash").frame(minHeight: 44)
+                }
+                .disabled(isBusy || isPerformingStorageAction || isMeasuringStorage)
+
+                Text(
+                    "This permanently removes all saved projects and source files, build outputs, the downloaded SDK/runtime, " +
+                    "caches, preferences, temporary files and the saved GitHub sign-in token. XTool itself remains installed."
+                )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
                 if showingCacheCleared {
-                    Label("Compiler caches cleared.", systemImage: "checkmark.circle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.green)
+                    Label("Compiler caches cleared.", systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green)
                 }
                 if showingBuildsCleared {
-                    Label("Saved build folders cleared.", systemImage: "checkmark.circle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.green)
+                    Label("Saved build folders cleared.", systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green)
+                }
+                if showingAllDataDeleted {
+                    Label("All local documents and data were deleted.", systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green)
                 }
                 if !storageError.isEmpty {
-                    Text(storageError)
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
+                    Text(storageError).font(.footnote).foregroundStyle(.orange).textSelection(.enabled)
                 }
             }
 
@@ -144,32 +170,88 @@ struct WorkspaceSettingsView: View {
                 "Project source folders and settings are kept."
             )
         }
-        .task {
-            storageBytes = await Task.detached(priority: .utility) {
-                MobileProjectLibraryStore.storageBytes(for: projects)
+        .confirmationDialog(
+            "Delete all documents and app data?",
+            isPresented: $showingAllDataCleanupConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Delete all data", role: .destructive) { deleteAllLocalData() }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text(
+                "This cannot be undone. It removes every saved project and source file, build and artifact, " +
+                "the downloaded SDK/runtime, caches, preferences, temporary files and the saved GitHub token."
+            )
+        }
+        .task { await refreshStorageUsage() }
+    }
+
+    private func refreshStorageUsage() async {
+        isMeasuringStorage = true
+        defer { isMeasuringStorage = false }
+        do {
+            storageBytes = try await Task.detached(priority: .utility) {
+                try MobileProjectLibraryStore.storageBytes()
             }.value
+            storageError = ""
+        } catch {
+            storageError = "Could not measure app storage: \(error.localizedDescription)"
         }
     }
 
     private func clearBuildHistory() {
-        do {
-            try MobileProjectLibraryStore.clearBuildHistory(for: projects)
-            storageBytes = MobileProjectLibraryStore.storageBytes(for: projects)
-            showingBuildsCleared = true
-            storageError = ""
-        } catch {
-            storageError = error.localizedDescription
+        guard !isBusy, !isPerformingStorageAction else { return }
+        isPerformingStorageAction = true
+        Task {
+            do {
+                try await Task.detached(priority: .utility) {
+                    try MobileProjectLibraryStore.clearBuildHistory(for: projects)
+                }.value
+                showingBuildsCleared = true
+                storageError = ""
+            } catch {
+                storageError = error.localizedDescription
+            }
+            isPerformingStorageAction = false
+            await refreshStorageUsage()
         }
     }
 
     private func clearCaches() {
-        do {
-            try MobileProjectLibraryStore.clearCompilerCaches(for: projects)
-            storageBytes = MobileProjectLibraryStore.storageBytes(for: projects)
-            showingCacheCleared = true
-            storageError = ""
-        } catch {
-            storageError = error.localizedDescription
+        guard !isBusy, !isPerformingStorageAction else { return }
+        isPerformingStorageAction = true
+        Task {
+            do {
+                try await Task.detached(priority: .utility) {
+                    try MobileProjectLibraryStore.clearCompilerCaches(for: projects)
+                }.value
+                showingCacheCleared = true
+                storageError = ""
+            } catch {
+                storageError = error.localizedDescription
+            }
+            isPerformingStorageAction = false
+            await refreshStorageUsage()
+        }
+    }
+
+    private func deleteAllLocalData() {
+        guard !isBusy, !isPerformingStorageAction else { return }
+        isPerformingStorageAction = true
+        showingAllDataDeleted = false
+        Task {
+            do {
+                try await Task.detached(priority: .utility) {
+                    try MobileProjectLibraryStore.deleteAllLocalData()
+                }.value
+                try onDeleteAllData()
+                showingAllDataDeleted = true
+                storageError = ""
+            } catch {
+                storageError = error.localizedDescription
+            }
+            isPerformingStorageAction = false
+            await refreshStorageUsage()
         }
     }
 }

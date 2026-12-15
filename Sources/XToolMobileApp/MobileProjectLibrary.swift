@@ -107,35 +107,44 @@ enum MobileProjectLibraryStore {
         let directory = try projectsDirectory()
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
 
+        // A sandbox container's absolute path can change independently of the
+        // app's Documents contents. Rebuild project paths from the stable UUID
+        // directory whenever it is present.
+        let storedProjects = projects.map { project -> SavedMobileProject in
+            var stored = project
+            let canonicalContainer = directory.appendingPathComponent(
+                project.id.uuidString,
+                isDirectory: true
+            )
+            if fileManager.fileExists(atPath: canonicalContainer.path) {
+                stored.primaryIconPath = rebaseAssetPath(project.primaryIconPath, from: project.containerURL, to: canonicalContainer)
+                stored.darkIconPath = rebaseAssetPath(project.darkIconPath, from: project.containerURL, to: canonicalContainer)
+                stored.tintedIconPath = rebaseAssetPath(project.tintedIconPath, from: project.containerURL, to: canonicalContainer)
+                stored.containerPath = canonicalContainer.path
+                let canonicalSource = canonicalContainer.appendingPathComponent("Source", isDirectory: true)
+                if fileManager.fileExists(atPath: canonicalSource.path) {
+                    stored.sourceRootPath = canonicalSource.path
+                }
+            }
+            return stored
+        }
+
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
 
-        // Each project has its own recovery record, so a missing library index
-        // cannot make all projects disappear from the UI.
-        for project in projects {
-            try fileManager.createDirectory(
-                at: project.containerURL,
-                withIntermediateDirectories: true
-            )
-            let metadataURL = projectMetadataURL(for: project)
-            try encoder.encode(project).write(to: metadataURL, options: .atomic)
+        for project in storedProjects {
+            try fileManager.createDirectory(at: project.containerURL, withIntermediateDirectories: true)
+            try encoder.encode(project).write(to: projectMetadataURL(for: project), options: .atomic)
         }
 
-        let data = try encoder.encode(LibraryIndex(projects: projects))
+        let data = try encoder.encode(LibraryIndex(projects: storedProjects))
         let primaryURL = try indexFileURL()
-        try fileManager.createDirectory(
-            at: primaryURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
+        try fileManager.createDirectory(at: primaryURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: primaryURL, options: .atomic)
 
         // Keep the previous location in sync during the migration window.
-        // Failure of this secondary copy must not invalidate the primary save.
         if let legacyURL = try? legacyIndexFileURL() {
-            try? fileManager.createDirectory(
-                at: legacyURL.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
+            try? fileManager.createDirectory(at: legacyURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: legacyURL, options: .atomic)
         }
     }
@@ -171,9 +180,30 @@ enum MobileProjectLibraryStore {
         guard index.schemaVersion == 1 else {
             throw MobileProjectBuildError.invalid("Unsupported project library version.")
         }
-        return index.projects.filter {
-            FileManager.default.fileExists(atPath: $0.containerPath)
-                || FileManager.default.fileExists(atPath: $0.sourceRootPath)
+        let fileManager = FileManager.default
+        let currentProjectsDirectory = try projectsDirectory()
+        return index.projects.compactMap { project in
+            let canonicalContainer = currentProjectsDirectory.appendingPathComponent(project.id.uuidString, isDirectory: true)
+            let hasCanonicalContainer = fileManager.fileExists(atPath: canonicalContainer.path)
+            let container = hasCanonicalContainer ? canonicalContainer : project.containerURL
+            let source = container.appendingPathComponent("Source", isDirectory: true)
+
+            guard hasCanonicalContainer || fileManager.fileExists(atPath: container.path)
+                    || fileManager.fileExists(atPath: project.sourceRootPath) else {
+                return nil
+            }
+
+            var restored = project
+            if hasCanonicalContainer {
+                restored.primaryIconPath = rebaseAssetPath(project.primaryIconPath, from: project.containerURL, to: canonicalContainer)
+                restored.darkIconPath = rebaseAssetPath(project.darkIconPath, from: project.containerURL, to: canonicalContainer)
+                restored.tintedIconPath = rebaseAssetPath(project.tintedIconPath, from: project.containerURL, to: canonicalContainer)
+            }
+            restored.containerPath = container.path
+            if fileManager.fileExists(atPath: source.path) {
+                restored.sourceRootPath = source.path
+            }
+            return restored
         }
     }
 
@@ -195,8 +225,17 @@ enum MobileProjectLibraryStore {
 
             let metadataURL = folder.appendingPathComponent("Project.json")
             if let data = try? Data(contentsOf: metadataURL),
-               let project = try? JSONDecoder().decode(SavedMobileProject.self, from: data),
+               var project = try? JSONDecoder().decode(SavedMobileProject.self, from: data),
                project.id == id {
+                let previousContainer = project.containerURL
+                project.containerPath = folder.path
+                project.primaryIconPath = rebaseAssetPath(project.primaryIconPath, from: previousContainer, to: folder)
+                project.darkIconPath = rebaseAssetPath(project.darkIconPath, from: previousContainer, to: folder)
+                project.tintedIconPath = rebaseAssetPath(project.tintedIconPath, from: previousContainer, to: folder)
+                let source = folder.appendingPathComponent("Source", isDirectory: true)
+                if fileManager.fileExists(atPath: source.path) {
+                    project.sourceRootPath = source.path
+                }
                 recovered.append(project)
                 continue
             }
@@ -360,10 +399,15 @@ enum MobileProjectLibraryStore {
             }
     }
 
-    static func storageBytes(for projects: [SavedMobileProject]) -> Int64 {
-        projects.reduce(Int64(0)) { total, project in
-            total + folderSize(project.containerURL)
+    /// Measures every XTool-managed sandbox directory, including project
+    /// Documents and Library data such as the downloaded SDK/runtime.
+    static func storageBytes() throws -> Int64 {
+        var total: Int64 = 0
+        for directory in try appDataDirectories() {
+            guard FileManager.default.fileExists(atPath: directory.path) else { continue }
+            total += try folderSize(directory)
         }
+        return total
     }
 
     static func clearBuildHistory(for projects: [SavedMobileProject]) throws {
@@ -380,28 +424,69 @@ enum MobileProjectLibraryStore {
     }
 
     static func clearCompilerCaches(for projects: [SavedMobileProject]) throws {
+        let fileManager = FileManager.default
         for project in projects {
             try MobileModuleCache.clear(in: project.buildsURL)
             let binaryCache = project.sourceRoot.appendingPathComponent(".xtool-mobile-cache", isDirectory: true)
-            if FileManager.default.fileExists(atPath: binaryCache.path) {
-                try FileManager.default.removeItem(at: binaryCache)
+            if fileManager.fileExists(atPath: binaryCache.path) {
+                try fileManager.removeItem(at: binaryCache)
             }
+        }
+
+        let caches = try fileManager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let temporary = fileManager.temporaryDirectory
+        for directory in [caches, temporary] where fileManager.fileExists(atPath: directory.path) {
+            try fileManager.removeItem(at: directory)
         }
     }
 
-    private static func folderSize(_ root: URL) -> Int64 {
-        guard let enumerator = FileManager.default.enumerator(
+    static func deleteAllLocalData() throws {
+        let fileManager = FileManager.default
+        for directory in try appDataDirectories() where fileManager.fileExists(atPath: directory.path) {
+            try fileManager.removeItem(at: directory)
+        }
+    }
+
+    private static func appDataDirectories() throws -> [URL] {
+        let fileManager = FileManager.default
+        let documents = try fileManager.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let library = try fileManager.url(for: .libraryDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        return [documents, library, fileManager.temporaryDirectory]
+    }
+
+    private static func folderSize(_ root: URL) throws -> Int64 {
+        let fileManager = FileManager.default
+        var enumerationError: Error?
+        guard let enumerator = fileManager.enumerator(
             at: root,
             includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
-            options: [.skipsHiddenFiles]
-        ) else { return 0 }
+            options: [],
+            errorHandler: { _, error in
+                enumerationError = error
+                return false
+            }
+        ) else {
+            throw MobileProjectBuildError.invalid("XTool could not inspect the app data folder: \(root.lastPathComponent).")
+        }
+
         var total: Int64 = 0
         for case let url as URL in enumerator {
-            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-                  values.isRegularFile == true else { continue }
+            let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            guard values.isRegularFile == true else { continue }
             total += Int64(values.fileSize ?? 0)
         }
+        if let enumerationError { throw enumerationError }
         return total
+    }
+
+    private static func rebaseAssetPath(_ path: String?, from oldContainer: URL, to newContainer: URL) -> String? {
+        guard let path else { return nil }
+        let oldRoot = oldContainer.standardizedFileURL.path
+        let candidate = URL(fileURLWithPath: path).standardizedFileURL.path
+        guard candidate == oldRoot || candidate.hasPrefix(oldRoot + "/") else { return path }
+        let relative = String(candidate.dropFirst(oldRoot.count))
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return relative.isEmpty ? newContainer.path : newContainer.appendingPathComponent(relative).path
     }
 
     private static func buildNumber(_ url: URL) -> Int {

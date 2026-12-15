@@ -13,12 +13,26 @@ The app has three tabs:
 - **Build** — project configuration, build environment, log, artifacts, and history.
 
 The three-dot menu contains GitHub account setup and Settings. Settings controls
-system/light/dark appearance, project layout, cache cleanup, build storage, and
-application information.
+system/light/dark appearance, project layout, cache cleanup, saved-build cleanup,
+the full app-data reset, and application information. Its storage readout includes
+Documents, Library support data (including the downloaded SDK/runtime), and
+temporary files rather than only the folders represented by the currently loaded
+project list.
+
+The **Clear compiler caches** action preserves source, saved builds, and the
+SDK/runtime. **Delete all saved builds** removes build folders and their logs,
+notes, and artifacts. **Delete all documents & data** is separately confirmed
+and removes projects, source, builds, the downloaded runtime, preferences,
+temporary files, and XTool's saved GitHub Keychain credentials; the installed
+XTool app remains.
 
 The project library remembers each application's source, name, description,
-repository and branch, icon variants, and build history. Each build is saved in
-its own Builds/Build #n folder with a log, optional note, and exported artifacts.
+repository and branch, icon variants, and build history. Project source and
+metadata are stored under Documents/Projects in UUID-named folders. On load,
+XTool rebuilds sandbox paths from those stable folder identifiers instead of
+relying only on an absolute path from an earlier app container. Each build is
+saved in its own Builds/Build #n folder with a log, optional note, and exported
+artifacts.
 Opening a saved GitHub project refreshes it before the next build. Existing local
 changes are protected by the GitHub snapshot conflict checks; a conflict stops
 the refresh instead of silently overwriting local work.
@@ -30,11 +44,14 @@ select GitHub or Files, and optionally choose a project icon. The imported
 source is placed in the app's managed project library. GitHub imports are moved
 into the managed project source folder after the repository import completes.
 
-When a project has no xtool-mobile.json, XTool scans its Swift sources,
+Files and GitHub imports are accepted even when a project does not yet contain
+xtool-mobile.json. After the project is saved, XTool scans its Swift sources,
 detects a conventional @main app entry point, framework imports, and the
 project name, then writes a build manifest automatically. A simple SwiftUI
 source-only project with a recognizable root view such as ContentView can
-also receive a generated @main app wrapper.
+also receive a generated @main app wrapper. When discovery is ambiguous or
+needs a manual choice, XTool opens the native project-configuration form; Save
+writes xtool-mobile.json into the project's source folder.
 
 When several app entry points exist, XTool asks which app to build. Manual
 configuration accepts a real @main or main.swift entry point; an arbitrary

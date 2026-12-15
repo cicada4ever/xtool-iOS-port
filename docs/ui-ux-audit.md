@@ -136,3 +136,32 @@ No compiler, build graph, packaging logic, signing behavior, project file mutati
 - Build with the configured Xcode version, resolve compiler warnings, run unit and UI tests, inspect the actual IPA contents, and visually inspect the running app.
 
 **Conclusion:** the current app has a solid native foundation, but it does not yet satisfy the complete uploaded standard. The landscape, accessibility, privacy, design-system, icon/localization, and test gaps should be treated as remaining work. The existing editor/build/compiler functionality was preserved rather than replaced by a risky broad UI refactor.
+
+
+## Follow-up: project persistence, storage, and configuration import — 2026-12-15
+
+This follow-up applies the same native iOS standards to the project library and Settings. It is a source-level review only; no Xcode build, Simulator/device run, UI test, VoiceOver pass, or visual inspection was performed.
+
+### Changes
+
+- The project library now reconstructs its container, source, and icon paths from each project's stable UUID folder under Documents. It no longer drops an indexed project only because its stored absolute sandbox path is stale. Per-project metadata recovery uses the folder currently being scanned.
+- The Settings storage readout now recursively measures the app's Documents, Library, and temporary directories, including hidden files. This includes the extracted SDK/runtime in Application Support and app preferences in Library. Enumeration and file-metadata failures are reported rather than converted into a zero-byte result.
+- **Clear compiler caches** removes per-project module/binary caches, the app Caches directory, and temporary files while retaining project source, saved builds, and the SDK/runtime.
+- **Delete all saved builds** removes build folders, logs, notes, and artifacts while retaining project source.
+- **Delete all documents & data** is a separately confirmed destructive action. It removes Documents, Library, and temporary data; resets app preferences; and removes Keychain generic-password credentials stored under the app's XToolIDE service. The installed app bundle is not removed.
+- Files imports are now saved to the project library before XTool configuration is required. Opening the project attempts automatic xtool-mobile.json generation; when discovery needs a choice, the existing native configuration form is presented. The form writes the manifest on Save.
+- A project-library read failure now has its own error state and Retry action instead of looking like a genuinely empty library.
+
+### Apple documentation basis
+
+**[verified: apple-docs]** Apple's *Using the file system effectively* guidance distinguishes user-managed files in Documents, app support files in Application Support, and regenerable/purgeable data in Caches and the temporary directory. The updated storage measurement includes all three relevant sandbox areas (Documents, Library, and temporary); cleanup preserves Documents when only caches or builds are selected.
+
+**[verified: apple-docs]** Apple's FileManager documentation describes deep directory enumeration and its error-handler behavior. The storage measurement includes hidden entries and stops with an error if enumeration or resource-value lookup fails.
+
+### Remaining verification
+
+- The new Swift changes have not been compiled against the iOS 16 deployment target, because an Xcode/iOS SDK toolchain is not available in the current environment.
+- The storage total has not yet been compared against iOS Settings on a device containing the reported multi-gigabyte runtime.
+- The project relaunch/update regression, cache deletion, full data deletion, and no-manifest import/setup flow need manual device regression testing.
+- The pre-existing landscape, Dynamic Type/touch-target, accessibility, localization, design-system, app-icon, privacy-manifest, and UI-test gaps listed above remain open. This follow-up does not claim those broader issues are fixed.
+- No GitHub Actions workflow was started as part of this follow-up.

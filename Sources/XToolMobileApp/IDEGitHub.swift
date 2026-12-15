@@ -18,6 +18,19 @@ enum IDESecretStore {
         return String(decoding: data, as: UTF8.self)
     }
 
+    static func clearAll() throws {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "XToolIDE",
+        ]
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw MobileProjectBuildError.invalid(
+                "Could not remove XTool credentials from Keychain (\(status))"
+            )
+        }
+    }
+
     static func save(_ value: String, account: String) throws {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -25,7 +38,12 @@ enum IDESecretStore {
             kSecAttrAccount as String: account,
         ]
         if value.isEmpty {
-            SecItemDelete(query as CFDictionary)
+            let status = SecItemDelete(query as CFDictionary)
+            guard status == errSecSuccess || status == errSecItemNotFound else {
+                throw MobileProjectBuildError.invalid(
+                    "Could not remove credential from Keychain (\(status))"
+                )
+            }
             return
         }
         let attributes: [String: Any] = [
@@ -636,5 +654,22 @@ final class IDEGitHubClient: ObservableObject {
                 status = "GitHub import failed"
             }
         }
+    }
+
+    
+    func clearSavedCredentials() throws {
+        operation?.cancel()
+        operation = nil
+        try IDESecretStore.clearAll()
+        token = ""
+        restored = false
+        account = ""
+        repositories = []
+        branches = []
+        selectedRepository = ""
+        selectedBranch = ""
+        lastError = ""
+        credentialWarning = ""
+        status = "Public repositories are ready to import."
     }
 }

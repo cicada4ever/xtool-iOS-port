@@ -179,6 +179,8 @@ struct ProjectCreationView: View {
 
 struct ProjectLibraryHomeView: View {
     let projects: [SavedMobileProject]
+    let errorMessage: String
+    let onRetry: () -> Void
     let onCreate: () -> Void
     let onOpen: (SavedMobileProject) -> Void
     let onDelete: (SavedMobileProject) -> Void
@@ -193,7 +195,9 @@ struct ProjectLibraryHomeView: View {
 
     var body: some View {
         Group {
-            if projects.isEmpty {
+            if projects.isEmpty, !errorMessage.isEmpty {
+                libraryErrorState
+            } else if projects.isEmpty {
                 emptyState
             } else if layout == "grid" {
                 ScrollView {
@@ -232,6 +236,29 @@ struct ProjectLibraryHomeView: View {
         } message: {
             Text("This removes the project's source folder, saved builds, logs, notes and artifacts from this device.")
         }
+    }
+
+    private var libraryErrorState: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 40, weight: .light))
+                .foregroundStyle(.secondary)
+            Text("Projects couldn’t be loaded")
+                .font(.title3.weight(.semibold))
+            Text(errorMessage)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .textSelection(.enabled)
+                .frame(maxWidth: 340)
+            Button(action: onRetry) {
+                Label("Try Again", systemImage: "arrow.clockwise")
+                    .frame(minWidth: 140, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(28)
     }
 
     private var emptyState: some View {
