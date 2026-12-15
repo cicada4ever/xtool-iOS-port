@@ -105,8 +105,11 @@ public struct MobileAppManifest: Codable, Sendable {
         for target in ordered {
             for path in target.sources {
                 let files = try MobileProjectPaths.files(path, root: root)
-                guard !files.isEmpty else {
-                    throw MobileProjectBuildError.invalid("Target \(target.name) has an empty source path: \(path)")
+                let compilable = files.contains { file in
+                    ["swift", "c", "m", "mm", "cc", "cpp", "cxx"].contains(file.pathExtension.lowercased())
+                }
+                guard compilable || target.moduleMap != nil else {
+                    throw MobileProjectBuildError.invalid("Target \(target.name) has no supported source files at: \(path)")
                 }
             }
             for path in target.headerSearchPaths ?? [] {
@@ -119,7 +122,10 @@ public struct MobileAppManifest: Codable, Sendable {
             if let moduleMap = target.moduleMap { _ = try MobileProjectPaths.input(moduleMap, root: root) }
         }
         for resource in resources ?? [] {
-            _ = try MobileProjectPaths.files(resource.path, root: root)
+            let files = try MobileProjectPaths.files(resource.path, root: root)
+            guard !files.isEmpty else {
+                throw MobileProjectBuildError.invalid("Resource path contains no files: \(resource.path)")
+            }
             guard !resource.destination.isEmpty,
                   !resource.destination.hasPrefix("/"),
                   !resource.destination.split(separator: "/").contains(".."),
@@ -127,7 +133,13 @@ public struct MobileAppManifest: Codable, Sendable {
                 throw MobileProjectBuildError.invalid("Invalid app resource destination: \(resource.destination)")
             }
         }
-        if let infoPlist { _ = try MobileProjectPaths.input(infoPlist, root: root) }
+        if let infoPlist {
+            let plistURL = try MobileProjectPaths.input(infoPlist, root: root)
+            let plistData = try Data(contentsOf: plistURL)
+            guard (try? PropertyListSerialization.propertyList(from: plistData, format: nil)) is [String: Any] else {
+                throw MobileProjectBuildError.invalid("Info.plist must contain a valid property-list dictionary: \(infoPlist)")
+            }
+        }
         for framework in frameworks ?? [] { try Self.validateName(framework) }
     }
 
