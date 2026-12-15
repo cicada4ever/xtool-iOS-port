@@ -20,6 +20,7 @@ public enum MobileAppManifestGenerator {
         public let entryPoints: [EntryPoint]
         public let frameworks: [String]
         public let hasSwiftPackageManifest: Bool
+        public let buildWarnings: [String]
     }
 
     public struct Configuration: Sendable {
@@ -262,7 +263,15 @@ public enum MobileAppManifestGenerator {
         swiftSources.sort()
         sourceFiles.sort()
         if !swiftSources.isEmpty { importedFrameworks.insert("Foundation") }
+        if !swiftSources.isEmpty {
+            entryPoints = entryPoints.map { entryPoint in
+                let ext = URL(fileURLWithPath: entryPoint.path).pathExtension.lowercased()
+                guard ["c", "m", "mm", "cc", "cpp", "cxx"].contains(ext) else { return entryPoint }
+                return EntryPoint(path: entryPoint.path, typeName: entryPoint.typeName, parseAsLibrary: true)
+            }
+        }
         let resourcePaths = discoverResources(in: standardizedRoot, fileManager: fileManager)
+        let buildWarnings = discoverBuildWarnings(in: standardizedRoot, fileManager: fileManager)
         entryPoints.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
 
         let projectName = sanitizeName(standardizedRoot.lastPathComponent, fallback: "MyApp")
@@ -286,7 +295,8 @@ public enum MobileAppManifestGenerator {
             frameworks: importedFrameworks
                 .intersection(supportedAppleFrameworks)
                 .sorted(),
-            hasSwiftPackageManifest: hasSwiftPackageManifest
+            hasSwiftPackageManifest: hasSwiftPackageManifest,
+            buildWarnings: buildWarnings
         )
     }
 
@@ -475,8 +485,9 @@ public enum MobileAppManifestGenerator {
             sourceFiles: discovery.sourceFiles + [generatedPath],
             resourcePaths: discovery.resourcePaths,
             entryPoints: [generatedEntry],
-            frameworks: Array(Set(discovery.frameworks + ["Foundation", "SwiftUI", "UIKit"])).sorted(),
-            hasSwiftPackageManifest: discovery.hasSwiftPackageManifest
+            frameworks: Array(Set(discovery.frameworks + ["Foundation", "SwiftUI"])).sorted(),
+            hasSwiftPackageManifest: discovery.hasSwiftPackageManifest,
+            buildWarnings: discovery.buildWarnings
         )
         return (expandedDiscovery, generatedEntry, generatedEntry.typeName)
     }
@@ -495,6 +506,32 @@ public enum MobileAppManifestGenerator {
             }
         }
         """
+    }
+
+    private static func discoverBuildWarnings(in root: URL, fileManager: FileManager) -> [String] {
+        guard let enumerator = fileManager.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+        ) else { return [] }
+        var hasAssetCatalog = false
+        var hasStoryboardOrXIB = false
+        var hasXcodeProject = false
+        for case let url as URL in enumerator {
+            let ext = url.pathExtension.lowercased()
+            let name = url.lastPathComponent.lowercased()
+            if ext == "xcassets" { hasAssetCatalog = true; enumerator.skipDescendants() }
+            if ext == "storyboard" || ext == "xib" { hasStoryboardOrXIB = true }
+            if ext == "xcodeproj" || ext == "xcworkspace" { hasXcodeProject = true; enumerator.skipDescendants() }
+        }
+        var warnings: [String] = []
+        if hasXcodeProject {
+            warnings.append("An Xcode project or workspace was found. XTool scans its source files but does not import Xcode build settings, build phases, or target graphs; configure the actual app target and dependencies manually.")
+        }
+        if hasAssetCatalog || hasStoryboardOrXIB {
+            warnings.append("Asset catalogs, storyboards, and XIBs need host-side compilation before they can be included. XTool's on-device builder does not compile these project resources.")
+        }
+        return warnings
     }
 
     private static func importedNativeFrameworks(in source: String) -> Set<String> {
