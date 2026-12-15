@@ -202,7 +202,8 @@ public enum MobileAppManifestGenerator {
                 let lowerName = url.lastPathComponent.lowercased()
                 if ignoredDirectoryNames.contains(lowerName) ||
                     lowerName.hasSuffix("tests") ||
-                    lowerName.hasSuffix("test") {
+                    lowerName.hasSuffix("test") ||
+                    ["app", "appex"].contains(url.pathExtension.lowercased()) {
                     enumerator.skipDescendants()
                 }
                 continue
@@ -533,7 +534,10 @@ public enum MobileAppManifestGenerator {
             let name = url.lastPathComponent.lowercased()
             let values = try? url.resourceValues(forKeys: [.isDirectoryKey])
             if values?.isDirectory == true {
-                if ignoredDirectoryNames.contains(name) { enumerator.skipDescendants(); continue }
+                if ignoredDirectoryNames.contains(name) || ["app", "appex"].contains(ext) {
+                    enumerator.skipDescendants()
+                    continue
+                }
                 if ext == "xcassets" { hasAssetCatalog = true; enumerator.skipDescendants(); continue }
                 if ext == "xcodeproj" || ext == "xcworkspace" {
                     hasXcodeProject = true
@@ -580,7 +584,8 @@ public enum MobileAppManifestGenerator {
             if values?.isDirectory == true {
                 let directoryName = url.lastPathComponent.lowercased()
                 if ignored.contains(directoryName) || directoryName.hasSuffix(".xcassets") ||
-                    directoryName.hasSuffix(".appiconset") || directoryName.hasSuffix(".storyboardc") {
+                    directoryName.hasSuffix(".appiconset") || directoryName.hasSuffix(".storyboardc") ||
+                    ["app", "appex"].contains(url.pathExtension.lowercased()) {
                     enumerator.skipDescendants()
                 }
                 continue
