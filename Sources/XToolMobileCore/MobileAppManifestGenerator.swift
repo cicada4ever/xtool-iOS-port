@@ -344,7 +344,7 @@ public enum MobileAppManifestGenerator {
         // Standard xtool.yml metadata is carried into the mobile manifest.
         // Its "version" is the YAML schema version, not the app's marketing version.
         if let xtoolConfiguration = try MobileXToolYAMLConfiguration.load(from: root) {
-            if !xtoolConfiguration.resources.isEmpty {
+            if configuredResources.isEmpty, !xtoolConfiguration.resources.isEmpty {
                 manifest.resources = xtoolConfiguration.resources.map { path in
                     MobileAppManifest.Resource(
                         path: path,
@@ -360,7 +360,7 @@ public enum MobileAppManifestGenerator {
         manifest.shortVersion = existingManifest?.shortVersion ?? "1.0.0"
         manifest.buildVersion = existingManifest?.buildVersion ?? "1"
 
-        _ = try manifest.allOrderedTargets()
+        try manifest.validateProjectInputs(in: root)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(manifest)
