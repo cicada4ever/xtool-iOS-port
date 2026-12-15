@@ -15,6 +15,8 @@ public enum MobileAppManifestGenerator {
         public let projectName: String
         public let suggestedBundleIdentifier: String
         public let swiftSources: [String]
+        public let sourceFiles: [String]
+        public let resourcePaths: [String]
         public let entryPoints: [EntryPoint]
         public let frameworks: [String]
         public let hasSwiftPackageManifest: Bool
@@ -26,19 +28,25 @@ public enum MobileAppManifestGenerator {
         public let bundleIdentifier: String
         public let deploymentTarget: String
         public let targetName: String
+        public let additionalFrameworks: [String]
+        public let resourcePaths: [String]
 
         public init(
             entryPointPath: String,
             appName: String,
             bundleIdentifier: String,
             deploymentTarget: String,
-            targetName: String
+            targetName: String,
+            additionalFrameworks: [String] = [],
+            resourcePaths: [String] = []
         ) {
             self.entryPointPath = entryPointPath
             self.appName = appName
             self.bundleIdentifier = bundleIdentifier
             self.deploymentTarget = deploymentTarget
             self.targetName = targetName
+            self.additionalFrameworks = additionalFrameworks
+            self.resourcePaths = resourcePaths
         }
     }
 
@@ -105,7 +113,7 @@ public enum MobileAppManifestGenerator {
         }
 
         let discovery = try discover(in: root)
-        guard !discovery.swiftSources.isEmpty else {
+        guard !discovery.sourceFiles.isEmpty else {
             throw GenerationError.noSwiftSources
         }
 
@@ -164,6 +172,7 @@ public enum MobileAppManifestGenerator {
         }
 
         var swiftSources: [String] = []
+        var sourceFiles: [String] = []
         var entryPoints: [EntryPoint] = []
         var importedFrameworks = Set<String>(["Foundation", "SwiftUI", "UIKit"])
         let packageManifestURL = standardizedRoot.appendingPathComponent("Package.swift")
@@ -182,8 +191,10 @@ public enum MobileAppManifestGenerator {
                 continue
             }
             let lowerName = url.lastPathComponent.lowercased()
+            let fileExtension = url.pathExtension.lowercased()
+            let supportedSourceExtensions: Set<String> = ["swift", "c", "m", "mm", "cc", "cpp", "cxx"]
             guard values?.isRegularFile == true,
-                  url.pathExtension.lowercased() == "swift",
+                  supportedSourceExtensions.contains(fileExtension),
                   lowerName != "package.swift",
                   !lowerName.hasSuffix("tests.swift"),
                   !lowerName.hasSuffix("test.swift"),
@@ -192,7 +203,8 @@ public enum MobileAppManifestGenerator {
             }
 
             let relativePath = String(url.standardizedFileURL.path.dropFirst(rootPrefix.count))
-            swiftSources.append(relativePath)
+            sourceFiles.append(relativePath)
+            if fileExtension == "swift" { swiftSources.append(relativePath) }
 
             guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
                   data.count <= 4_000_000,
@@ -200,28 +212,42 @@ public enum MobileAppManifestGenerator {
                 continue
             }
 
-            importedFrameworks.formUnion(importedModules(in: source))
-
-            if containsAppEntryAnnotation(source) {
-                entryPoints.append(
-                    EntryPoint(
-                        path: relativePath,
-                        typeName: inferredTypeName(in: source, fallback: url.deletingPathExtension().lastPathComponent),
-                        parseAsLibrary: true
+            if fileExtension == "swift" {
+                importedFrameworks.formUnion(importedModules(in: source))
+                if containsAppEntryAnnotation(source) {
+                    entryPoints.append(
+                        EntryPoint(
+                            path: relativePath,
+                            typeName: inferredTypeName(in: source, fallback: url.deletingPathExtension().lastPathComponent),
+                            parseAsLibrary: true
+                        )
                     )
-                )
-            } else if url.lastPathComponent == "main.swift" {
-                entryPoints.append(
-                    EntryPoint(
-                        path: relativePath,
-                        typeName: sanitizeName(url.deletingPathExtension().lastPathComponent, fallback: "App"),
-                        parseAsLibrary: false
+                } else if lowerName == "main.swift" {
+                    entryPoints.append(
+                        EntryPoint(
+                            path: relativePath,
+                            typeName: sanitizeName(url.deletingPathExtension().lastPathComponent, fallback: "App"),
+                            parseAsLibrary: false
+                        )
                     )
-                )
+                }
+            } else {
+                importedFrameworks.formUnion(importedNativeFrameworks(in: source))
+                if containsNativeMainFunction(source) {
+                    entryPoints.append(
+                        EntryPoint(
+                            path: relativePath,
+                            typeName: sanitizeName(url.deletingPathExtension().lastPathComponent, fallback: "App"),
+                            parseAsLibrary: false
+                        )
+                    )
+                }
             }
         }
 
         swiftSources.sort()
+        sourceFiles.sort()
+        let resourcePaths = discoverResources(in: standardizedRoot, fileManager: fileManager)
         entryPoints.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
 
         let projectName = sanitizeName(standardizedRoot.lastPathComponent, fallback: "MyApp")
@@ -239,6 +265,8 @@ public enum MobileAppManifestGenerator {
             projectName: projectName,
             suggestedBundleIdentifier: bundleIdentifier,
             swiftSources: swiftSources,
+            sourceFiles: sourceFiles,
+            resourcePaths: resourcePaths,
             entryPoints: entryPoints,
             frameworks: importedFrameworks
                 .intersection(supportedAppleFrameworks)
@@ -272,7 +300,7 @@ public enum MobileAppManifestGenerator {
         try MobileAppManifest.validateBundleIdentifier(cleanBundleIdentifier)
         try validateDeploymentTarget(cleanDeploymentTarget)
 
-        let sourcePaths = effectiveDiscovery.swiftSources.filter { sourcePath in
+        let sourcePaths = effectiveDiscovery.sourceFiles.filter { sourcePath in
             !effectiveDiscovery.entryPoints.contains {
                 $0.path == sourcePath && $0.path != entryPoint.path
             }
@@ -291,7 +319,18 @@ public enum MobileAppManifestGenerator {
             executableTarget: cleanTargetName,
             targets: [target]
         )
-        manifest.frameworks = effectiveDiscovery.frameworks
+        let detectedFrameworks = Set(effectiveDiscovery.frameworks)
+        let userFrameworks = configuration.additionalFrameworks
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        manifest.frameworks = Array(detectedFrameworks.union(userFrameworks)).sorted()
+        let configuredResources = configuration.resourcePaths
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let resourcePaths = configuredResources.isEmpty ? effectiveDiscovery.resourcePaths : configuredResources
+        manifest.resources = resourcePaths.map { path in
+            MobileAppManifest.Resource(path: path, destination: path)
+        }
         // Standard xtool.yml metadata is carried into the mobile manifest.
         // Its "version" is the YAML schema version, not the app's marketing version.
         if let xtoolConfiguration = try MobileXToolYAMLConfiguration.load(from: root) {
@@ -332,7 +371,7 @@ public enum MobileAppManifestGenerator {
         if configuration.entryPointPath.isEmpty {
             throw GenerationError.noAppEntryPoint
         }
-        guard discovery.swiftSources.contains(configuration.entryPointPath) else {
+        guard discovery.sourceFiles.contains(configuration.entryPointPath) else {
             throw GenerationError.invalidEntryPoint(configuration.entryPointPath)
         }
         if let detected = discovery.entryPoints.first(where: { $0.path == configuration.entryPointPath }) {
@@ -341,6 +380,19 @@ public enum MobileAppManifestGenerator {
 
         let sourceURL = root.appendingPathComponent(configuration.entryPointPath)
         let source = (try? String(contentsOf: sourceURL, encoding: .utf8)) ?? ""
+        let fileExtension = sourceURL.pathExtension.lowercased()
+        if ["c", "m", "mm", "cc", "cpp", "cxx"].contains(fileExtension),
+           containsNativeMainFunction(source) {
+            return (
+                discovery,
+                EntryPoint(
+                    path: configuration.entryPointPath,
+                    typeName: sanitizeName(configuration.targetName, fallback: "App"),
+                    parseAsLibrary: false
+                ),
+                configuration.targetName
+            )
+        }
         let isMainFile = sourceURL.lastPathComponent == "main.swift"
         if isMainFile || containsAppEntryAnnotation(source) {
             let inferred = containsAppEntryAnnotation(source)
@@ -392,6 +444,8 @@ public enum MobileAppManifestGenerator {
             projectName: discovery.projectName,
             suggestedBundleIdentifier: discovery.suggestedBundleIdentifier,
             swiftSources: discovery.swiftSources + [generatedPath],
+            sourceFiles: discovery.sourceFiles + [generatedPath],
+            resourcePaths: discovery.resourcePaths,
             entryPoints: [generatedEntry],
             frameworks: Array(Set(discovery.frameworks + ["Foundation", "SwiftUI", "UIKit"])).sorted(),
             hasSwiftPackageManifest: discovery.hasSwiftPackageManifest
@@ -413,6 +467,47 @@ public enum MobileAppManifestGenerator {
             }
         }
         """
+    }
+
+    private static func importedNativeFrameworks(in source: String) -> Set<String> {
+        let pattern = #"(?m)^\\s*#import\\s+[<\"]([^/>\"]+)(?:/[^>\"]*)?[>\"]"#
+        let names = allCaptures(pattern, in: source).map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
+        return Set(names.filter { supportedAppleFrameworks.contains($0) })
+    }
+
+    private static func containsNativeMainFunction(_ source: String) -> Bool {
+        hasMatch(#"(?m)^\\s*(?:int|void)\\s+main\\s*\\("#, in: source)
+    }
+
+    private static func discoverResources(in root: URL, fileManager: FileManager) -> [String] {
+        let resourceDirectoryNames: Set<String> = ["resources", "resource", "assets", "media", "images", "fonts", "data"]
+        let sourceExtensions: Set<String> = ["swift", "c", "m", "mm", "cc", "cpp", "cxx", "h", "hh", "hpp"]
+        let unsupportedExtensions: Set<String> = ["storyboard", "xib"]
+        let ignored = ignoredDirectoryNames.union([".xcassets", "xcassets"])
+        let rootPrefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
+        guard let enumerator = fileManager.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey],
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+        ) else { return [] }
+        var paths: [String] = []
+        for case let url as URL in enumerator {
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey])
+            if values?.isDirectory == true {
+                if ignored.contains(url.lastPathComponent.lowercased()) { enumerator.skipDescendants() }
+                continue
+            }
+            guard values?.isRegularFile == true,
+                  url.path.hasPrefix(rootPrefix),
+                  !sourceExtensions.contains(url.pathExtension.lowercased()),
+                  !unsupportedExtensions.contains(url.pathExtension.lowercased()) else { continue }
+            let relative = String(url.standardizedFileURL.path.dropFirst(rootPrefix.count))
+            let components = relative.split(separator: "/").map { $0.lowercased() }
+            guard components.contains(where: { resourceDirectoryNames.contains($0) }),
+                  !components.contains(where: { ignored.contains($0) }) else { continue }
+            paths.append(relative)
+        }
+        return paths.sorted()
     }
 
     private static func validateTargetName(_ name: String) throws {
